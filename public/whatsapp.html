@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connect WhatsApp</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#f3f4f1;--ink:#1d221e;--ink2:#5f665f;--ink3:#9aa09a;--line:#eceee9;--green:#5aac5f;--green-s:#e5f3e4;--orange:#f5a524;--orange-s:#fff1dc;--red:#ef6b6b;--red-s:#fdecec}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Plus Jakarta Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+  .wrap{max-width:520px;margin:0 auto;padding:28px 18px 60px}
+  a.back{color:var(--ink2);text-decoration:none;font-weight:500;font-size:13px}
+  h1{font-size:22px;margin:14px 0 4px;letter-spacing:-.02em}
+  .sub{color:var(--ink2);margin:0 0 18px}
+  .card{background:#fff;border-radius:22px;padding:22px;box-shadow:0 1px 2px rgba(30,40,30,.04),0 8px 24px rgba(30,40,30,.06);text-align:center}
+  .st{display:inline-flex;align-items:center;gap:8px;font-weight:600;padding:6px 12px;border-radius:999px;background:#f2f3f0;color:var(--ink2)}
+  .st i{width:8px;height:8px;border-radius:50%;background:var(--ink3)}
+  .st.ok{background:var(--green-s);color:#3f8f45} .st.ok i{background:var(--green)}
+  .st.wait{background:var(--orange-s);color:#a8690f} .st.wait i{background:var(--orange)}
+  .st.bad{background:var(--red-s);color:var(--red)} .st.bad i{background:var(--red)}
+  .qr{margin:18px auto 6px;width:270px;height:270px;border-radius:16px;background:#f7f8f6;display:grid;place-items:center;overflow:hidden}
+  .qr img{width:100%;height:100%;image-rendering:pixelated}
+  .steps{text-align:left;color:var(--ink2);margin:14px 0 0;padding-left:20px}
+  .steps li{margin:4px 0}
+  button{border:0;background:var(--green);color:#fff;font:inherit;font-weight:650;padding:13px 22px;border-radius:14px;cursor:pointer;margin-top:16px}
+  button:disabled{opacity:.6}
+  .big{font-size:20px;font-weight:600;margin-top:14px}
+  .err{color:var(--red);margin-top:12px;font-size:13px}
+  .note{margin-top:16px;font-size:12.5px;color:var(--ink3)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="back" href="/">‹ Back to dashboard</a>
+  <h1>Connect WhatsApp</h1>
+  <p class="sub">Link the phone whose number should send messages to leads.</p>
+  <div class="card" id="card"><span class="st"><i></i>Checking…</span></div>
+  <p class="note">Use a spare number if you can. OpenWA is unofficial, so WhatsApp can restrict a number that uses it. To unlink, remove "Linked devices" on the phone.</p>
+</div>
+<script>
+const card = document.getElementById('card');
+let timer = null, busy = false;
+const pill = (cls, text) => `<span class="st ${cls}"><i></i>${text}</span>`;
+async function connect(){
+  busy = true; render({ status:'initializing' });
+  try {
+    const r = await fetch('/api/whatsapp/connect', { method:'POST' });
+    const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Could not start');
+    render(j);
+  } catch (e) { card.innerHTML = pill('bad','Could not start') + `<div class="err">${e.message}</div><button onclick="connect()">Try again</button>`; }
+  busy = false; poll();
+}
+function render(s){
+  const st = s.status;
+  if (s.mode && s.mode !== 'openwa') {
+    card.innerHTML = pill('wait', s.mode === 'meta' ? 'Using Meta Cloud API' : 'Demo mode') +
+      `<p class="sub" style="margin-top:14px">OpenWA isn't set up on this server, so WhatsApp messages are ${s.mode === 'meta' ? 'sent through Meta' : 'simulated'}. Add OPENWA_API_KEY in .env to use your own number.</p>`;
+    return stop();
+  }
+  if (st === 'ready') {
+    card.innerHTML = pill('ok','Connected') + `<div class="big">${s.phone ? '+' + String(s.phone).replace(/\D/g,'') : 'WhatsApp linked'}</div><p class="sub" style="margin-top:6px">New leads get WhatsApp messages from this number.</p><button onclick="location.href='/'">Go to dashboard</button>`;
+    return;
+  }
+  if (st === 'qr_ready' && s.qr) {
+    card.innerHTML = pill('wait','Scan this code') + `<div class="qr"><img src="${s.qr}" alt="WhatsApp QR code"></div>
+      <ol class="steps"><li>On the phone, open <b>WhatsApp → Settings → Linked devices</b>.</li><li>Tap <b>Link a device</b> and scan this code.</li><li>Keep this page open; it updates by itself.</li></ol>`;
+    return;
+  }
+  if (['initializing','authenticating','qr_ready','created'].includes(st)) {
+    card.innerHTML = pill('wait', st === 'authenticating' ? 'Linking… almost done' : 'Starting WhatsApp… (up to a minute)') + `<div class="qr">⏳</div>`;
+    return;
+  }
+  if (st === 'none') {
+    card.innerHTML = pill('','Not connected') + `<p class="sub" style="margin-top:14px">Press the button to show a QR code.</p><button onclick="connect()">Connect WhatsApp</button>`;
+    return;
+  }
+  if (st === 'error') {
+    card.innerHTML = pill('bad','Can\'t reach OpenWA') + `<div class="err">${s.error || ''}</div><button onclick="load()">Check again</button>`;
+    return;
+  }
+  card.innerHTML = pill('bad', st === 'disconnected' ? 'Disconnected' : st === 'failed' ? 'Failed' : (st || 'Unknown')) +
+    `<p class="sub" style="margin-top:14px">Start it again to get a new QR code.</p><button onclick="connect()">Reconnect</button>`;
+}
+async function load(){
+  try { const r = await fetch('/api/whatsapp'); render(await r.json()); } catch (e) { render({ status:'error', error: e.message }); }
+}
+function poll(){ stop(); timer = setInterval(() => { if (!busy) load(); }, 2500); }
+function stop(){ if (timer) clearInterval(timer); timer = null; }
+load().then(poll);
+</script>
+</body>
+</html>

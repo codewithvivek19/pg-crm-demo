@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Walk-in QR codes</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="/vendor/qrcode-generator.js"></script>
+<style>
+  body{margin:0;background:#f3f4f1;color:#1c1f1d;font:14px/1.5 "Plus Jakarta Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+  .wrap{max-width:1100px;margin:0 auto;padding:24px 20px}
+  h1{margin:0 0 4px;font-size:22px}
+  .sub{color:#5d635f;margin:0 0 6px}
+  .url{display:flex;gap:8px;align-items:center;margin:10px 0 20px;flex-wrap:wrap}
+  .url input{flex:1;min-width:260px;font:inherit;border:1px solid #e2e0d8;border-radius:9px;padding:8px 10px}
+  .url button{font:inherit;font-weight:600;border:1px solid #5aac5f;background:#5aac5f;color:#fff;border-radius:9px;padding:8px 12px;cursor:pointer}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
+  .card{background:#fff;border:0;box-shadow:0 1px 2px rgba(30,40,30,.04),0 8px 24px rgba(30,40,30,.06);border-radius:20px;padding:16px;text-align:center;break-inside:avoid}
+  .card h2{margin:0 0 2px;font-size:16px}
+  .card .s{color:#8b918d;font-size:12px;margin-bottom:10px}
+  .qr{display:inline-block;padding:10px;background:#fff;border-radius:8px}
+  .qr svg{display:block;width:170px;height:170px}
+  .card a{display:block;margin-top:8px;font-size:11.5px;color:#5aac5f;word-break:break-all}
+  .note{background:#fbf2e2;color:#7a5414;border-radius:10px;padding:10px 12px;margin-bottom:18px}
+  @media print{.url,.note,.sub{display:none}body{background:#fff}.card{border:1px solid #ccc}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Walk-in QR codes</h1>
+  <p class="sub">One code per property, for the guard desk. Scanning opens the check-in form. The visitor lands in the CRM as a completed walk-in and gets WhatsApp instantly.</p>
+  <div class="note" id="note">Phones can only open this address if they are on the same Wi-Fi as this laptop. For scanning from anywhere, put the public link (from ngrok or your server) below.</div>
+  <div class="url"><input id="base"><button id="apply">Update codes</button><button onclick="print()">Print</button></div>
+  <div class="grid" id="grid"></div>
+</div>
+<script>
+let cfg;
+function draw(){
+  const base = document.getElementById('base').value.replace(/\/$/, '');
+  const grid = document.getElementById('grid'); grid.innerHTML = '';
+  cfg.properties.forEach(p => {
+    const link = `${base}/enquiry?source=walkin&property=${encodeURIComponent(p)}`;
+    const c = document.createElement('div'); c.className = 'card';
+    c.innerHTML = `<h2>${p}</h2><div class="s">${cfg.brand} · Scan to check in</div><div class="qr"></div><a href="${link}" target="_blank">${link}</a>`;
+    grid.appendChild(c);
+    const qr = qrcode(0, 'M'); qr.addData(link); qr.make();
+    c.querySelector('.qr').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+  });
+}
+function drawWa(){
+  if (!cfg.whatsappNumber) return;
+  const link = `https://wa.me/${cfg.whatsappNumber.replace(/\D/g,'')}?text=${encodeURIComponent('Hi ' + cfg.brand + ", I'm looking for a PG room. Please share details.")}`;
+  const c = document.createElement('div'); c.className = 'card'; c.style.background = '#e5f3e4';
+  c.innerHTML = `<h2>Chat on WhatsApp</h2><div class="s">${cfg.whatsappNumber} · for posters & ads</div><div class="qr"></div><a href="${link}" target="_blank">${link}</a>`;
+  document.getElementById('grid').prepend(c);
+  const qr = qrcode(0, 'M'); qr.addData(link); qr.make();
+  c.querySelector('.qr').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+}
+fetch('/api/config').then(r=>r.json()).then(c => {
+  cfg = c;
+  const isLocal = /localhost|127\.0\.0\.1/.test(location.host);
+  document.getElementById('base').value = isLocal ? c.lanUrl : location.origin;
+  if (!isLocal) document.getElementById('note').style.display = 'none';
+  draw(); drawWa();
+});
+document.getElementById('apply').onclick = () => { draw(); drawWa(); };
+</script>
+</body>
+</html>

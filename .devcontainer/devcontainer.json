@@ -1,0 +1,20 @@
+{
+  "name": "PG Lead CRM",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {},
+    "ghcr.io/devcontainers/features/github-cli:1": {}
+  },
+  "hostRequirements": { "cpus": 2, "memory": "8gb" },
+  "forwardPorts": [3000],
+  "portsAttributes": {
+    "3000": { "label": "Lead CRM", "onAutoForward": "notify" },
+    "2785": { "label": "OpenWA (internal)", "onAutoForward": "silent" }
+  },
+  "secrets": {
+    "BOLNA_API_KEY": { "description": "Your Bolna API key (starts with bn-). Needed for real AI calls." },
+    "DASHBOARD_PASSWORD": { "description": "Optional: your own password for the CRM dashboard. Leave empty to get a random one." }
+  },
+  "postStartCommand": "bash .devcontainer/start.sh",
+  "postAttachCommand": "cat LINKS.txt 2>/dev/null || echo 'The CRM is still starting. Watch progress with: tail -f /tmp/crm-start.log'"
+}

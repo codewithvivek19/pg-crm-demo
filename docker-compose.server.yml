@@ -1,0 +1,21 @@
+# Runs the CRM next to OpenWA on a server. Used by setup-server.sh.
+services:
+  crm:
+    build: .
+    container_name: pg-crm
+    restart: unless-stopped
+    ports:
+      - "${CRM_PORT:-80}:3000"   # dashboard at http://YOUR-SERVER-IP
+    volumes:
+      - ./.env:/app/.env:ro  # your settings (keys, password)
+      - ./data:/app/data     # leads are kept here
+    environment:
+      - OPENWA_URL=http://openwa-api:2785
+      - OPENWA_WEBHOOK_URL=http://pg-crm:3000
+      # Secrets can come from the environment (e.g. GitHub Codespaces secrets) instead of .env
+      - BOLNA_API_KEY=${BOLNA_API_KEY:-}
+      - DASHBOARD_PASSWORD=${DASHBOARD_PASSWORD:-}
+networks:
+  default:
+    name: openwa-network
+    external: true

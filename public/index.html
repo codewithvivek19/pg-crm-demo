@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#5aac5f">
+<title>Lead CRM</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='9' fill='%235aac5f'/><path d='M8 23V12.5l8-5 8 5V23h-5.5v-6h-5v6z' fill='white'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f3f4f1; --panel:#fff; --soft:#f7f8f6; --line:#eceee9; --line2:#f2f3f0;
+  --ink:#1d221e; --ink2:#5f665f; --ink3:#9aa09a;
+  --green:#5aac5f; --green-d:#47944c; --green-s:#e5f3e4;
+  --orange:#f5a524; --orange-s:#fff1dc; --red:#ef6b6b; --red-s:#fdecec;
+  --wa:#2fb36b; --dark:#262a27;
+  /* pastel KPI tiles (from the reference) */
+  --peach:#fdeee2; --peach-i:#f4a261; --sky:#e3f3fb; --sky-i:#5db4e3; --pink:#fbe8f7; --pink-i:#e38bd6;
+  --mint:#dcf6e9; --mint-i:#4fc48c; --lav:#ece9fb; --lav-i:#8b7ff0; --sage:#dcefd5; --sage-i:#3f8f45;
+  --r:18px; --r2:14px; --sh:0 1px 2px rgba(30,40,30,.04),0 8px 24px rgba(30,40,30,.05);
+  --font:"Plus Jakarta Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:13.5px/1.45 var(--font);-webkit-font-smoothing:antialiased}
+button{font:inherit;cursor:pointer;color:inherit}
+input,select,textarea{font:inherit;color:inherit}
+svg{flex:none}
+.num{font-variant-numeric:tabular-nums}
+.muted{color:var(--ink2)} .faint{color:var(--ink3)} .small{font-size:12px}
+
+/* ---------- layout ---------- */
+.rail{position:fixed;left:16px;top:16px;bottom:16px;width:60px;background:var(--panel);border-radius:22px;box-shadow:var(--sh);display:flex;flex-direction:column;align-items:center;padding:14px 0;gap:6px;z-index:20}
+.rail .logo{width:38px;height:38px;border-radius:12px;background:var(--green);display:grid;place-items:center;margin-bottom:12px}
+.rail a,.rail button{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;color:var(--ink3);border:0;background:none;text-decoration:none;position:relative}
+.rail a:hover,.rail button:hover{background:var(--soft);color:var(--ink)}
+.rail a.on{background:var(--green-s);color:var(--green-d)}
+.rail .sp{flex:1}
+.rail [data-tip]:hover::after{content:attr(data-tip);position:absolute;left:50px;background:var(--dark);color:#fff;font-size:12px;padding:4px 9px;border-radius:8px;white-space:nowrap}
+.app{margin-left:92px;padding:22px 24px 60px 0;max-width:1480px}
+
+/* ---------- greeting ---------- */
+.greet{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+.greet h1{margin:0;font-size:22px;font-weight:600;letter-spacing:-.02em}
+.greet h1 em{font-style:normal;color:var(--orange)}
+.greet .sub{color:var(--ink3);font-size:12.5px;margin-top:3px}
+.greet .sp{flex:1}
+.tabs{display:flex;gap:18px;border-bottom:1px solid var(--line);padding:0 4px}
+.tabs button{border:0;background:none;padding:6px 0 8px;color:var(--ink3);font-weight:500;font-size:12.5px;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs button.on{color:var(--orange);border-color:var(--orange)}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;font-size:11.5px;font-weight:600;background:var(--panel);color:var(--ink2);box-shadow:var(--sh);white-space:nowrap}
+.pill i{width:7px;height:7px;border-radius:50%;background:var(--orange)}
+.pill.live i{background:var(--wa);box-shadow:0 0 0 3px rgba(47,179,107,.18)}
+.btn{display:inline-flex;align-items:center;gap:7px;border:0;background:var(--panel);box-shadow:var(--sh);padding:9px 14px;border-radius:12px;font-weight:600;font-size:13px;text-decoration:none;color:var(--ink);white-space:nowrap}
+.btn:hover{filter:brightness(.98)}
+.btn.green{background:var(--green);color:#fff}
+.btn.dark{background:var(--dark);color:#fff}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+
+/* ---------- KPI tiles ---------- */
+.kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px;margin-bottom:18px}
+.kpi{border-radius:var(--r);padding:16px 16px 15px;position:relative;min-height:122px;display:flex;flex-direction:column}
+.kpi .t{font-weight:500;font-size:13.5px;color:var(--ink)}
+.kpi .row{display:flex;align-items:center;gap:10px;margin-top:14px}
+.kpi .v{font-size:25px;font-weight:600;letter-spacing:-.02em}
+.kpi .up{width:26px;height:26px;border-radius:50%;background:#fff;display:grid;place-items:center}
+.kpi .ic{position:absolute;right:14px;top:50px;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:#fff}
+.kpi .s{margin-top:auto;padding-top:10px;color:var(--ink2);font-size:12.5px}
+.k1{background:var(--peach)} .k1 .ic{background:var(--peach-i)}
+.k2{background:var(--sky)} .k2 .ic{background:var(--sky-i)}
+.k3{background:var(--pink)} .k3 .ic{background:var(--pink-i)}
+.k4{background:var(--mint)} .k4 .ic{background:var(--mint-i)}
+.k5{background:var(--lav)} .k5 .ic{background:var(--lav-i)}
+.k6{background:var(--sage)} .k6 .ic{background:#fff;color:var(--sage-i)}
+
+/* ---------- main columns ---------- */
+.cols{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:18px;align-items:start}
+.panel{background:var(--panel);border-radius:var(--r);box-shadow:var(--sh)}
+.toolbar{display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
+.search{display:flex;align-items:center;gap:8px;background:var(--panel);box-shadow:var(--sh);border-radius:12px;padding:0 12px;flex:1;min-width:200px;max-width:340px}
+.search input{border:0;outline:0;background:none;padding:9px 0;width:100%}
+.select{border:0;background:var(--panel);box-shadow:var(--sh);border-radius:12px;padding:9px 12px;outline:0}
+
+.group{margin-bottom:14px}
+.gh{display:flex;align-items:center;justify-content:space-between;padding:4px 4px 8px;cursor:pointer;user-select:none}
+.gh b{font-weight:600;font-size:13px}
+.gh .chev{transition:transform .2s;color:var(--ink2)}
+.group.shut .chev{transform:rotate(-90deg)}
+.group.shut .tbl{display:none}
+.tbl{background:var(--panel);border-radius:var(--r2);box-shadow:var(--sh);overflow:hidden}
+.tr{display:grid;grid-template-columns:minmax(150px,1.4fr) minmax(0,.9fr) minmax(0,.9fr) 74px minmax(0,1.5fr) 100px 146px;gap:12px;align-items:center;padding:11px 16px;border-top:1px solid var(--line2)}
+.tr.th{background:var(--soft);color:var(--ink2);font-size:11.5px;font-weight:500;border-top:0;padding:10px 16px}
+.tr.th span::after{content:" ⇅";color:var(--ink3);font-size:10px}
+.tr.th span.na::after{content:""}
+.tr.lead{cursor:pointer;transition:background .15s}
+.tr.lead:hover{background:#fbfcfa}
+.tr.lead.sel{background:var(--green-s)}
+.tr.flash{animation:flash 2.4s ease-out}
+@keyframes flash{0%{background:#fff3d6}100%{background:transparent}}
+.who{display:flex;align-items:center;gap:10px;min-width:0}
+.av{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-size:11.5px;font-weight:600;flex:none;background:var(--soft);color:var(--ink2);border:1px solid var(--line)}
+.who .n{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.who .p{color:var(--ink3);font-size:11.5px}
+.cell2 .a{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cell2 .b{color:var(--ink3);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.last{font-size:12px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st{font-size:12px;font-weight:500;white-space:nowrap}
+.st-New{color:#3d8fd1} .st-Contacted{color:var(--ink2)} .st-Qualified{color:#8b7ff0} .st-Visit-scheduled{color:var(--orange)}
+.st-Visited{color:#2aa7a0} .st-Booked,.st-Tenant{color:var(--green-d)} .st-Not-reachable{color:#c7834a} .st-Lost{color:var(--red)}
+.calling{display:inline-flex;align-items:center;gap:6px;color:#8b7ff0;font-weight:600;font-size:12px}
+.pulse{width:8px;height:8px;border-radius:50%;background:#8b7ff0;animation:pulse 1.2s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(139,127,240,.5)}100%{box-shadow:0 0 0 8px rgba(139,127,240,0)}}
+.acts{display:flex;align-items:center;gap:6px;justify-content:flex-end}
+.ib{width:28px;height:28px;border-radius:50%;border:0;display:grid;place-items:center;background:none;color:var(--ink3)}
+.ib:hover{background:var(--soft);color:var(--ink)}
+.ib.wa{background:var(--wa);color:#fff} .ib.call{background:var(--orange);color:#fff}
+.ib.wa:hover,.ib.call:hover{filter:brightness(.95);color:#fff}
+.ib:disabled{opacity:.45;cursor:not-allowed}
+.mini{border:0;background:var(--dark);color:#fff;border-radius:999px;font-size:11.5px;font-weight:600;padding:5px 12px}
+.empty{padding:16px;color:var(--ink3);font-size:12.5px;text-align:center}
+
+/* ---------- donut cards ---------- */
+.side .card{padding:16px;margin-bottom:14px}
+.side h3{margin:0 0 6px;font-size:12.5px;font-weight:600}
+.donut{display:grid;place-items:center;position:relative;margin:4px 0 10px}
+.donut .c{position:absolute;text-align:center}
+.donut .c b{display:block;font-size:22px;font-weight:600;letter-spacing:-.02em}
+.donut .c span{color:var(--ink3);font-size:12px}
+.legend{display:grid;grid-template-columns:1fr auto 44px;gap:7px 10px;font-size:12px;align-items:center}
+.legend .k{display:flex;align-items:center;gap:7px;color:var(--ink2)}
+.legend .k i{width:7px;height:7px;border-radius:50%}
+.legend .c2{text-align:right}
+.legend .c3{text-align:right;color:var(--ink2)}
+
+/* ---------- drawer (lead screening) ---------- */
+.scrim{position:fixed;inset:0;background:rgba(25,30,26,.25);opacity:0;pointer-events:none;transition:opacity .2s;z-index:30}
+.scrim.on{opacity:1;pointer-events:auto}
+.drawer{position:fixed;top:12px;right:12px;bottom:12px;width:min(440px,calc(100% - 24px));background:var(--panel);border-radius:26px;z-index:31;transform:translateX(110%);transition:transform .28s ease;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.16);overflow:hidden}
+.drawer.on{transform:none}
+.dtop{display:flex;align-items:center;gap:10px;padding:18px 18px 6px}
+.dtop h2{margin:0;font-size:17px;font-weight:600;flex:1}
+.circ{width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:#fff;display:grid;place-items:center}
+.sq{width:30px;height:30px;border-radius:9px;border:0;background:var(--soft);display:grid;place-items:center}
+.dbody{flex:1;overflow:auto;padding:4px 18px 110px}
+.stepper{position:relative;margin:14px 4px 22px;height:58px}
+.stepper .ln{position:absolute;left:8px;right:8px;top:29px;border-top:1.5px dashed #d9dcd6}
+.stepper .ln.done{border-top:1.5px solid var(--orange);right:auto}
+.step{position:absolute;top:0;transform:translateX(-50%);text-align:center;width:90px;font-size:11px;color:var(--ink3)}
+.step .dot{position:absolute;left:50%;top:24px;transform:translateX(-50%);width:11px;height:11px;border-radius:50%;background:#c9ccc6;border:2px solid #fff;box-shadow:0 0 0 1px #d9dcd6}
+.step.done .dot{background:var(--orange);box-shadow:0 0 0 1px var(--orange)}
+.step.cur .dot{background:#fff;box-shadow:0 0 0 3px var(--orange)}
+.step.cur{color:var(--ink);font-weight:600}
+.step .lb{position:absolute;left:0;right:0;white-space:nowrap}
+.step.top .lb{top:0} .step.bot .lb{top:42px}
+.flag{display:inline-flex;gap:6px;align-items:center;font-size:12px;font-weight:600;padding:6px 10px;border-radius:10px;margin:-8px 0 12px}
+.flag.lost{background:var(--red-s);color:var(--red)} .flag.nr{background:var(--orange-s);color:#b8741a}
+.prof{border:1px solid var(--line);border-radius:16px;padding:14px;display:flex;gap:12px;align-items:center;margin-bottom:16px}
+.prof .ph{width:46px;height:46px;border-radius:12px;background:var(--soft);display:grid;place-items:center;color:var(--ink3);font-weight:600}
+.prof .n{font-weight:600;font-size:15px}
+.prof .l{display:flex;align-items:center;gap:6px;color:var(--ink3);font-size:12px;margin-top:2px}
+.prof .l svg{color:var(--orange)}
+.prof .bt{display:flex;flex-direction:column;gap:8px;margin-left:auto}
+.sqb{width:34px;height:34px;border-radius:10px;border:0;display:grid;place-items:center;color:#fff}
+.sqb.wa{background:var(--wa)} .sqb.call{background:var(--orange)}
+.sqb:disabled{opacity:.5}
+.sec{display:flex;justify-content:space-between;align-items:center;margin:4px 2px 8px;font-weight:500;color:var(--ink2);font-size:12.5px}
+.box{border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin-bottom:16px}
+.box .brand{display:flex;align-items:center;gap:8px;font-weight:500;padding-bottom:10px;border-bottom:1px solid var(--line2);margin-bottom:10px}
+.box .brand i{width:22px;height:22px;border-radius:50%;background:var(--green);display:grid;place-items:center}
+.trio{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.trio div:nth-child(2){text-align:center} .trio div:nth-child(3){text-align:right}
+.trio b{display:block;font-weight:600;font-size:13px}
+.trio span{color:var(--ink3);font-size:11.5px}
+.kv{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid var(--line2);font-size:12.5px}
+.kv:first-child{border-top:0}
+.kv span{color:var(--ink3)} .kv b{font-weight:500;text-align:right}
+.consent{font-size:12px;margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--green-s);color:var(--green-d)}
+.consent.warn{background:var(--orange-s);color:#a8690f} .consent.bad{background:var(--red-s);color:var(--red)}
+
+.tl{margin-left:6px;padding-left:18px;border-left:1.5px solid var(--line)}
+.ev{position:relative;margin-bottom:14px}
+.ev::before{content:"";position:absolute;left:-24.5px;top:5px;width:9px;height:9px;border-radius:50%;background:#fff;border:2px solid var(--ink3)}
+.ev.wa::before{border-color:var(--wa)} .ev.call::before{border-color:#8b7ff0} .ev.stg::before{border-color:var(--orange)}
+.ev .m{font-size:11.5px;color:var(--ink3);margin-bottom:4px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.ev .m b{color:var(--ink2);font-weight:600}
+.tag{font-size:10px;font-weight:700;padding:1px 6px;border-radius:5px;background:var(--soft);color:var(--ink2);letter-spacing:.03em;text-transform:uppercase}
+.tag.sim{background:var(--orange-s);color:#b8741a} .tag.live{background:var(--green-s);color:var(--green-d)}
+.bub{background:#e3f6e5;border-radius:4px 14px 14px 14px;padding:8px 11px;white-space:pre-wrap;max-width:94%}
+.bub.in{background:var(--soft);border-radius:14px 14px 14px 4px}
+.tick{font-size:11px;color:var(--green-d);margin-top:3px}
+.cc{border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.cc .h{display:flex;justify-content:space-between;font-weight:600}
+.steps{display:flex;gap:6px;margin-top:8px;font-size:11px}
+.steps span{padding:2px 8px;border-radius:999px;background:var(--soft);color:var(--ink3)}
+.steps span.on{background:var(--lav);color:#6a5ce0;font-weight:600}
+details{margin-top:6px} summary{cursor:pointer;color:#6a5ce0;font-weight:600;font-size:12.5px}
+pre.tx{white-space:pre-wrap;font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--soft);border-radius:10px;padding:10px;margin:8px 0 0;max-height:240px;overflow:auto}
+audio{width:100%;margin-top:8px;height:34px}
+.err{color:var(--red);font-size:12px;margin-top:4px}
+.chipst{display:inline-block;font-size:11px;font-weight:600;padding:1px 8px;border-radius:999px;background:var(--soft)}
+
+.dfoot{position:absolute;left:0;right:0;bottom:0;padding:14px 18px 18px;background:linear-gradient(transparent,#fff 30%);display:flex;flex-direction:column;align-items:center;gap:10px}
+.compose{display:none;width:100%;gap:8px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:8px;box-shadow:var(--sh)}
+.compose.on{display:flex}
+.compose textarea{flex:1;border:0;outline:0;resize:none;min-height:38px;padding:6px}
+.nextbtn{border:0;background:var(--dark);color:#fff;font-weight:600;padding:12px 34px;border-radius:12px;box-shadow:0 8px 20px rgba(0,0,0,.18)}
+.menu{position:absolute;bottom:72px;background:#fff;border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.18);padding:6px;min-width:240px;display:none}
+.menu.on{display:block}
+.menu button{display:flex;gap:10px;align-items:center;width:100%;border:0;background:none;padding:9px 10px;border-radius:9px;text-align:left}
+.menu button:hover{background:var(--soft)}
+.menu hr{border:0;border-top:1px solid var(--line2);margin:4px 0}
+.menu select{width:100%;border:1px solid var(--line);border-radius:9px;padding:7px 8px;margin:2px 0 4px}
+
+/* ---------- modal ---------- */
+.modal{position:fixed;inset:0;display:none;place-items:center;z-index:40;background:rgba(25,30,26,.35);padding:16px}
+.modal.on{display:grid}
+.sheet{background:#fff;border-radius:22px;width:min(560px,100%);max-height:92vh;overflow:auto;padding:20px}
+.sheet h2{margin:0 0 2px;font-size:18px;font-weight:600}
+.form{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;margin-top:14px}
+.form label{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:500;color:var(--ink2)}
+.form .full{grid-column:1/-1}
+.form .chk{flex-direction:row;align-items:flex-start;gap:8px}
+.field{border:1px solid var(--line);border-radius:11px;padding:9px 11px;background:#fff;outline:0}
+.field:focus{border-color:var(--green);box-shadow:0 0 0 3px var(--green-s)}
+.foot{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+
+.toasts{position:fixed;right:20px;bottom:20px;display:flex;flex-direction:column;gap:8px;z-index:50}
+.toast{background:var(--dark);color:#fff;padding:10px 14px;border-radius:12px;font-weight:500;max-width:340px;box-shadow:var(--sh);animation:tin .25s ease}
+@keyframes tin{from{transform:translateY(8px);opacity:0}}
+body.dopen .toasts{right:auto;left:100px}
+.pop{position:absolute;right:0;top:44px;background:#fff;border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.15);padding:6px;min-width:210px;display:none;z-index:25}
+.pop.on{display:block}
+.pop a,.pop button{display:block;width:100%;border:0;background:none;text-align:left;padding:8px 10px;border-radius:8px;text-decoration:none;color:var(--ink)}
+.pop a:hover,.pop button:hover{background:var(--soft)}
+
+/* ---------- mobile ---------- */
+.mhead,.mnav{display:none}
+@media (max-width:1280px){ .kpis{grid-template-columns:repeat(3,minmax(0,1fr))} }
+@media (max-width:1100px){ .cols{grid-template-columns:1fr} .side{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px} .side .card{margin:0} }
+@media (max-width:900px){
+  .rail,.greet{display:none}
+  .app{margin:0;padding:0 0 96px}
+  .mhead{display:block;background:var(--green);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 16px 64px;border-radius:0 0 26px 26px}
+  .mhead .r{display:flex;align-items:center;gap:10px}
+  .mhead .ham{width:34px;height:34px;border-radius:10px;background:rgba(255,255,255,.18);display:grid;place-items:center}
+  .mhead b{font-size:16px;font-weight:600}
+  .mhead .g{font-size:12px;opacity:.85}
+  .mhead .ci{width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.2);display:grid;place-items:center;border:0;color:#fff;position:relative}
+  .mhead .badge{position:absolute;top:6px;right:7px;width:8px;height:8px;border-radius:50%;background:#ff5b5b;border:1.5px solid var(--green)}
+  .mhead .modes{display:flex;gap:6px;margin-top:12px}
+  .mhead .pill{background:rgba(255,255,255,.18);color:#fff;box-shadow:none}
+  .kpis{grid-template-columns:1fr 1fr;gap:10px;margin:-50px 14px 16px}
+  .kpi{min-height:108px;padding:13px}
+  .kpi .v{font-size:22px} .kpi .ic{width:34px;height:34px;top:44px}
+  .cols{padding:0 14px}
+  .toolbar .search{max-width:none}
+  .tr.th{display:none}
+  .tr{grid-template-columns:1fr auto;grid-template-areas:"who st" "src src" "last acts";gap:6px 10px;padding:12px 14px}
+  .tr .c-who{grid-area:who} .tr .c-st{grid-area:st} .tr .c-src{grid-area:src;display:flex;gap:6px;padding-left:42px;font-size:12px}
+  .tr .c-src .b{font-size:12px} .tr .c-src .b::before{content:"· "}
+  .tr .c-prop,.tr .c-time{display:none}
+  .tr .c-last{grid-area:last;padding-left:42px} .tr .acts{grid-area:acts}
+  .tr .mini{display:none}
+  .drawer{top:0;right:0;bottom:0;width:100%;border-radius:0}
+  .mnav{display:flex;position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:8px 10px calc(8px + env(safe-area-inset-bottom));justify-content:space-around;align-items:flex-end;z-index:22}
+  .mnav a,.mnav button{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10.5px;color:var(--ink3);text-decoration:none;min-width:56px}
+  .mnav .on{color:var(--green-d)}
+  .mnav .on .ico{background:var(--green-s);border-radius:10px}
+  .mnav .ico{width:34px;height:30px;display:grid;place-items:center}
+  .mnav .fab{width:54px;height:54px;border-radius:16px;background:var(--green);color:#fff;display:grid;place-items:center;margin-top:-26px;box-shadow:0 8px 20px rgba(90,172,95,.4)}
+  .toasts{left:14px;right:14px;bottom:88px}
+  .toast{max-width:none}
+  .form{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+
+<nav class="rail" aria-label="Main">
+  <div class="logo"><svg width="20" height="20" viewBox="0 0 32 32"><path d="M8 23V12.5l8-5 8 5V23h-5.5v-6h-5v6z" fill="#fff"/></svg></div>
+  <a href="#top" class="on" data-tip="Dashboard" id="navHome"></a>
+  <a href="#leads" data-tip="Leads" id="navLeads"></a>
+  <a href="/enquiry" target="_blank" data-tip="Enquiry form" id="navForm"></a>
+  <a href="/qr" target="_blank" data-tip="Walk-in QR codes" id="navQr"></a>
+  <a href="/whatsapp" data-tip="Connect WhatsApp" id="navWa"></a>
+  <div class="sp"></div>
+  <button data-tip="Reset to sample leads" id="navReset"></button>
+</nav>
+
+<div class="app" id="top">
+  <header class="mhead">
+    <div class="r">
+      <div style="position:relative"><button class="ham" id="mMenu" style="border:0;color:#fff" aria-label="Menu"></button>
+        <div class="pop" id="mPop" style="left:0;right:auto;top:42px;color:var(--ink)"><a href="/enquiry" target="_blank">Open enquiry form</a><a href="/qr" target="_blank">Walk-in QR codes</a><a href="/whatsapp">Connect WhatsApp</a><button id="mReset">Reset to sample leads</button></div></div>
+      <div style="flex:1;min-width:0"><b id="mBrand">Lead CRM</b><div class="g" id="mGreet">Good morning</div></div>
+      <button class="ci" id="mSearch" aria-label="Search"></button>
+      <button class="ci" id="mBell" aria-label="Latest lead"><span class="badge" id="mBadge" hidden></span></button>
+    </div>
+    <div class="modes" id="mModes"></div>
+  </header>
+
+  <section class="greet">
+    <div>
+      <h1 id="greet">Good morning 👋</h1>
+      <div class="sub">Here's what needs your attention today.</div>
+    </div>
+    <div class="sp"></div>
+    <div class="tabs" id="tabs"><button data-r="all" class="on">All</button><button data-r="today">Today</button><button data-r="week">This week</button></div>
+    <span id="modes" style="display:flex;gap:6px"></span>
+    <button class="btn green" id="addBtn"></button>
+    <div style="position:relative">
+      <button class="btn" id="moreBtn" aria-label="More" style="padding:9px 11px"></button>
+      <div class="pop" id="morePop">
+        <a href="/enquiry" target="_blank">Open enquiry form</a>
+        <a href="/qr" target="_blank">Walk-in QR codes</a>
+        <a href="/whatsapp">Connect WhatsApp</a>
+        <button id="resetBtn">Reset to sample leads</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="kpis" id="kpis"></section>
+
+  <div class="cols">
+    <div id="leads">
+      <div class="toolbar">
+        <label class="search"><span id="sIcon"></span><input id="q" placeholder="Search name or phone"></label>
+        <select class="select" id="propFilter"><option value="">All properties</option></select>
+        <select class="select" id="srcFilter"><option value="">All sources</option></select>
+      </div>
+      <div id="groups"></div>
+    </div>
+    <aside class="side" id="side"></aside>
+  </div>
+
+  <nav class="mnav">
+    <a href="#top" class="on"><span class="ico" id="bHome"></span>Home</a>
+    <a href="#leads"><span class="ico" id="bLeads"></span>Leads</a>
+    <button id="fab"><span class="fab" id="bFab"></span></button>
+    <a href="/enquiry" target="_blank"><span class="ico" id="bForm"></span>Form</a>
+    <a href="/qr" target="_blank"><span class="ico" id="bQr"></span>QR</a>
+  </nav>
+</div>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-hidden="true"></aside>
+
+<div class="modal" id="modal">
+  <form class="sheet" id="addForm">
+    <h2>Add a lead</h2>
+    <div class="muted small">Like a lead from an ad, portal or the website. It gets WhatsApp and an AI call automatically.</div>
+    <div class="form">
+      <label>Name<input class="field" name="name" required placeholder="e.g. Priya Singh"></label>
+      <label>Phone (WhatsApp)<input class="field" name="phone" required inputmode="tel" placeholder="98xxxxxxxx"></label>
+      <label>Source<select class="field" name="source">
+        <option>Meta Ads</option><option>Google Ads</option><option>Website</option><option>99acres</option><option>Housing</option>
+        <option>NoBroker</option><option>Justdial</option><option>WhatsApp</option><option>Manual</option></select></label>
+      <label>Property<select class="field" name="property" id="addProp"></select></label>
+      <label>Stay is for<select class="field" name="stayFor"><option>Student</option><option>Parent</option><option>Working professional</option></select></label>
+      <label>College / workplace<input class="field" name="college" placeholder="e.g. Hansraj College"></label>
+      <label>Budget (₹/month)<input class="field" name="budget" inputmode="numeric" placeholder="15000"></label>
+      <label>Room<select class="field" name="roomPref"><option>Single</option><option selected>Twin sharing</option><option>Triple sharing</option></select></label>
+      <label>Move-in<input class="field" name="moveIn" placeholder="e.g. 1 Jan"></label>
+      <label>Campaign (optional)<input class="field" name="campaign" placeholder="e.g. Winter Intake"></label>
+      <label class="chk full"><input type="checkbox" name="consent" checked> Lead agreed to be contacted by WhatsApp and phone, including recorded AI calls.</label>
+    </div>
+    <div class="foot"><button type="button" class="btn" id="cancelAdd">Cancel</button><button class="btn green" type="submit">Create lead</button></div>
+  </form>
+</div>
+
+<div class="toasts" id="toasts"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// ---------- icons (stroke style) ----------
+const P = {
+  home:'<path d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z"/>',
+  users:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c2 .7 3.2 2.4 3.5 5.2"/>',
+  form:'<rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+  qr:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/>',
+  reset:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  more:'<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
+  search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  bell:'<path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+  menu:'<path d="M4 7h16M4 12h10M4 17h16"/>',
+  up:'<path d="M7 17 17 7M9 7h8v8"/>',
+  eye:'<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  chat:'<path d="M4 19.5 5.3 16A8 8 0 1 1 8 18.7z"/>',
+  phone:'<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',
+  chev:'<path d="m6 9 6 6 6-6"/>', back:'<path d="m15 18-6-6 6-6"/>', x:'<path d="M18 6 6 18M6 6l12 12"/>',
+  info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+  brief:'<rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 12h18"/>',
+  cal:'<rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  file:'<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  tag:'<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3"/>',
+  send:'<path d="m4 12 16-8-6 16-2.5-6.5z"/>',
+  note:'<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+  move:'<path d="M5 12h14M13 6l6 6-6 6"/>',
+};
+const I = (n, s=18, w=1.8) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${P[n]}</svg>`;
+const WAI = (s=15) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm4.5 12.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1-.7-.3-1.4-.7-2-1.3-.6-.5-1-1.2-1.4-1.8-.1-.3 0-.4.1-.5l.4-.5.3-.4v-.5l-.8-1.9c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3c-.3.3-1 1-1 2.4s1 2.8 1.2 3c.1.2 2 3.1 4.9 4.3 2.4 1 2.9.8 3.4.7.6-.1 1.5-.6 1.8-1.2.2-.6.2-1.1.1-1.2l-.6-.3z"/></svg>`;
+
+// static icons
+$('#navWa').innerHTML = I('chat',19);
+[['#navHome','home'],['#navLeads','users'],['#navForm','form'],['#navQr','qr'],['#navReset','reset'],['#sIcon','search'],
+ ['#mMenu','menu'],['#bHome','home'],['#bLeads','users'],['#bForm','form'],['#bQr','qr']].forEach(([s,n]) => $(s).innerHTML = I(n, 19));
+$('#mSearch').innerHTML = I('search',18); $('#mBell').insertAdjacentHTML('afterbegin', I('bell',18));
+$('#bFab').innerHTML = I('plus',24,2.4); $('#moreBtn').innerHTML = I('more',18,2.4);
+$('#addBtn').innerHTML = I('plus',16,2.4) + 'Add lead';
+
+// ---------- state ----------
+let cfg = {}, leads = [], range = 'all', selId = null, flashIds = new Set(), unseen = 0;
+const shut = new Set(['Lost']);
+const GROUPS = [
+  { key:'Needs action', stages:['New','Contacted','Not reachable'] },
+  { key:'Qualified & visits', stages:['Qualified','Visit scheduled','Visited'] },
+  { key:'Booked', stages:['Booked','Tenant'] },
+  { key:'Lost', stages:['Lost'] },
+];
+const FLOW = ['New','Contacted','Qualified','Visit scheduled','Visited','Booked'];
+
+const initials = n => n.split(/\s+/).map(w=>w[0]).slice(0,2).join('').toLowerCase();
+const stageCls = s => 'st-' + s.replace(/\s+/g,'-');
+const money = n => n ? '₹' + Number(n).toLocaleString('en-IN') : '';
+const first = n => String(n||'').split(/\s+/)[0];
+function ago(iso){ const s=Math.max(0,(Date.now()-new Date(iso))/1000); if(s<45)return'just now'; if(s<3600)return Math.round(s/60)+'m ago'; if(s<86400)return Math.round(s/3600)+'h ago'; return Math.round(s/86400)+'d ago'; }
+const clock = iso => new Date(iso).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'});
+const dmy = iso => new Date(iso).toLocaleDateString('en-GB',{day:'2-digit',month:'2-digit',year:'2-digit'});
+const fmtDur = s => s ? `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}` : '';
+function toast(m){ const t=document.createElement('div'); t.className='toast'; t.textContent=m; $('#toasts').appendChild(t); setTimeout(()=>t.remove(),4200); }
+async function api(path, opts={}){
+  const r = await fetch(path,{headers:{'Content-Type':'application/json'},...opts,body:opts.body?JSON.stringify(opts.body):undefined});
+  const j = await r.json().catch(()=>({})); if(!r.ok) throw new Error(j.error||'Request failed'); return j;
+}
+function inRange(iso){
+  if (range==='all') return true;
+  const d = new Date(iso), now = new Date();
+  if (range==='today') return d.toDateString()===now.toDateString();
+  return (now - d) < 7*86400000;
+}
+const activeCall = l => l.events.slice().reverse().find(e => e.type==='call' && ['queued','ringing','in-progress'].includes(e.status));
+function lastActivity(l){
+  const live = activeCall(l);
+  if (live) return `<span class="calling"><span class="pulse"></span>${live.status==='in-progress'?'AI call in progress':'AI calling…'}</span>`;
+  const e = l.events.slice().reverse().find(e => ['whatsapp','call','note'].includes(e.type));
+  if (!e) return '—';
+  if (e.type==='whatsapp' && e.direction==='in') return `<b style="color:var(--wa);font-weight:600">Replied:</b> ${esc(e.text)}`;
+  if (e.type==='whatsapp') return `<span style="color:var(--wa)">●</span> WhatsApp ${e.status==='failed'?'failed':esc(e.status)} · ${esc(e.text)}`;
+  if (e.type==='call') return e.status==='completed' ? `<span style="color:#8b7ff0">●</span> AI call ${fmtDur(e.duration)} · ${esc(e.summary||'')}` : `<span style="color:#8b7ff0">●</span> AI call · ${esc(e.status==='no-answer'?'no answer':e.status==='blocked'?'not dialled':e.status)}`;
+  return esc(e.text);
+}
+
+// ---------- render: header bits ----------
+function greeting(){
+  const h = new Date().getHours();
+  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+}
+function renderModes(){
+  const name = v => v==='simulated'?'Demo':v==='openwa'?'Live · OpenWA':v==='meta'?'Live · Meta':'Live · '+v.charAt(0).toUpperCase()+v.slice(1);
+  const p = (l,v,href) => `<${href?'a href="'+href+'" style="text-decoration:none"':'span'} class="pill ${v==='simulated'?'':'live'}"><i></i>${l}: ${name(v)}</${href?'a':'span'}>`;
+  $('#modes').innerHTML = $('#mModes').innerHTML = p('WhatsApp',cfg.whatsapp,'/whatsapp') + p('AI calls',cfg.voice);
+}
+
+// ---------- render: KPI tiles ----------
+function renderKpis(){
+  const L = leads.filter(l => inRange(l.createdAt));
+  const evs = L.flatMap(l => l.events);
+  const wa = evs.filter(e => e.type==='whatsapp' && e.direction!=='in' && e.status!=='failed').length;
+  const calls = evs.filter(e => e.type==='call' && !['blocked','failed'].includes(e.status));
+  const conn = calls.filter(e => e.status==='completed').length;
+  const visits = L.filter(l => ['Visit scheduled','Visited','Booked','Tenant'].includes(l.stage)).length;
+  const fu = L.filter(l => ['Contacted','Qualified','Not reachable'].includes(l.stage)).length;
+  const firsts = L.map(l => { const f=l.events.find(e=>e.type==='whatsapp'&&e.direction!=='in'); return f?(new Date(f.at)-new Date(l.createdAt))/1000:null; }).filter(x=>x!==null);
+  const avg = firsts.length ? Math.round(firsts.reduce((a,b)=>a+b,0)/firsts.length) : 0;
+  const t = (c,title,v,sub,ic) => `<div class="kpi ${c}"><div class="t">${title}</div><div class="row"><span class="v num">${v}</span><span class="up">${I('up',13,2.2)}</span></div><div class="ic">${ic}</div><div class="s">${sub}</div></div>`;
+  $('#kpis').innerHTML =
+    t('k1','New leads', L.length, 'Captured from all sources', I('brief',18)) +
+    t('k2','WhatsApp sent', wa, 'Auto + staff messages', WAI(18)) +
+    t('k3','AI calls', calls.length, `${conn} connected`, I('phone',17)) +
+    t('k4','Visits', visits, 'Scheduled or done', I('cal',17)) +
+    t('k5','Follow ups', fu, 'Leads needing a next step', I('file',17)) +
+    t('k6','First reply', avg<60?avg+'s':Math.round(avg/60)+'m', 'Average, lead → WhatsApp', I('clock',18));
+}
+
+// ---------- render: grouped tables ----------
+function visible(){
+  const q = $('#q').value.trim().toLowerCase(), pf = $('#propFilter').value, sf = $('#srcFilter').value;
+  const qd = q.replace(/\D/g,'');
+  return leads.filter(l => inRange(l.createdAt) && (!pf||l.property===pf) && (!sf||(l.sources||[l.source]).includes(sf)) &&
+    (!q || l.name.toLowerCase().includes(q) || (qd && l.phone.includes(qd))));
+}
+function rowHtml(l){
+  const calling = !!activeCall(l);
+  return `<div class="tr lead ${l.id===selId?'sel':''} ${flashIds.has(l.id)?'flash':''}" data-id="${l.id}">
+    <div class="who c-who"><div class="av">${esc(initials(l.name))}</div><div style="min-width:0"><div class="n">${esc(l.name)}</div><div class="p num">${esc(l.phone)}</div></div></div>
+    <div class="cell2 c-src"><div class="a">${esc(l.source)}${l.sources&&l.sources.length>1?' +'+(l.sources.length-1):''}</div><div class="b">${esc(l.campaign||(l.source==='Walk-in'?'Guard desk QR':'Lead'))}</div></div>
+    <div class="cell2 c-prop"><div class="a">${esc(l.property||'Not chosen')}</div><div class="b">${esc(l.roomPref||'Room —')}${l.budget?' · '+money(l.budget):''}</div></div>
+    <div class="c-time small muted num">${dmy(l.createdAt)}<div class="faint" style="font-size:11px">${ago(l.createdAt)}</div></div>
+    <div class="last c-last">${lastActivity(l)}</div>
+    <div class="c-st"><span class="st ${stageCls(l.stage)}">${esc(l.stage)}</span></div>
+    <div class="acts">
+      <button class="ib" data-act="open" title="Open">${I('eye',16)}</button>
+      <button class="ib wa" data-act="wa" title="Send WhatsApp">${I('chat',14,2)}</button>
+      <button class="ib call" data-act="call" title="AI call now" ${calling?'disabled':''}>${I('phone',13,2)}</button>
+      <button class="mini" data-act="open">Open</button>
+    </div>
+  </div>`;
+}
+function renderGroups(){
+  const rows = visible();
+  const head = `<div class="tr th"><span>Lead</span><span>Source</span><span>Property</span><span>Created</span><span class="na">Last activity</span><span>Stage</span><span class="na" style="text-align:right">Actions</span></div>`;
+  $('#groups').innerHTML = GROUPS.map(g => {
+    const list = rows.filter(l => g.stages.includes(l.stage));
+    if (!list.length && (g.key==='Booked'||g.key==='Lost')) return '';
+    return `<div class="group ${shut.has(g.key)?'shut':''}" data-g="${esc(g.key)}">
+      <div class="gh"><b>${esc(g.key)} (${list.length})</b><span class="chev">${I('chev',16,2)}</span></div>
+      <div class="tbl">${head}${list.length ? list.map(rowHtml).join('') : '<div class="empty">Nothing here right now.</div>'}</div>
+    </div>`;
+  }).join('');
+  flashIds.clear();
+}
+
+// ---------- render: donut cards ----------
+function donut(segs, centerBig, centerSmall, size=150){
+  const r = 56, C = 2*Math.PI*r, total = segs.reduce((a,s)=>a+s.v,0) || 1, gap = segs.filter(s=>s.v).length > 1 ? 10 : 0;
+  let off = 0, arcs = '';
+  segs.filter(s=>s.v).forEach(s => {
+    const len = Math.max(0, s.v/total*C - gap);
+    arcs += `<circle cx="70" cy="70" r="${r}" fill="none" stroke="${s.c}" stroke-width="13" stroke-linecap="round" stroke-dasharray="${len} ${C-len}" stroke-dashoffset="${-off}" transform="rotate(-90 70 70)"/>`;
+    off += s.v/total*C;
+  });
+  if (!arcs) arcs = `<circle cx="70" cy="70" r="${r}" fill="none" stroke="#eceee9" stroke-width="13"/>`;
+  return `<div class="donut"><svg width="${size}" height="${size}" viewBox="0 0 140 140">${arcs}</svg><div class="c"><b class="num">${centerBig}</b><span>${centerSmall}</span></div></div>`;
+}
+function legend(segs){
+  const t = segs.reduce((a,s)=>a+s.v,0) || 1;
+  return `<div class="legend">${segs.map(s=>`<div class="k"><i style="background:${s.c}"></i>${esc(s.l)}</div><div class="c2 num">${s.v}</div><div class="c3 num">${Math.round(s.v/t*100)}%</div>`).join('')}</div>`;
+}
+function renderSide(){
+  const L = leads.filter(l => inRange(l.createdAt));
+  const cnt = st => L.filter(l => st.includes(l.stage)).length;
+  const pipe = [
+    { l:'New / contacted', v:cnt(['New','Contacted']), c:'#a99cf6' },
+    { l:'Qualified', v:cnt(['Qualified']), c:'#7cc4ec' },
+    { l:'Visit scheduled / done', v:cnt(['Visit scheduled','Visited']), c:'#f9c784' },
+    { l:'Booked', v:cnt(['Booked','Tenant']), c:'#8fd6a6' },
+    { l:'Not reachable', v:cnt(['Not reachable']), c:'#d6d9d3' },
+    { l:'Lost', v:cnt(['Lost']), c:'#f48b8b' },
+  ];
+  const srcMap = {}; L.forEach(l => srcMap[l.source] = (srcMap[l.source]||0)+1);
+  const pal = ['#8fd6a6','#f9c784','#f48b8b','#a99cf6','#7cc4ec','#e9a7de','#d6d9d3'];
+  const srcs = Object.entries(srcMap).sort((a,b)=>b[1]-a[1]).map(([l,v],i)=>({l,v,c:pal[i%pal.length]}));
+  const top = srcs[0];
+  const calls = L.flatMap(l=>l.events).filter(e=>e.type==='call');
+  const cs = [
+    { l:'Connected', v:calls.filter(e=>e.status==='completed').length, c:'#8fd6a6' },
+    { l:'No answer', v:calls.filter(e=>e.status==='no-answer').length, c:'#f9c784' },
+    { l:'Not dialled / failed', v:calls.filter(e=>['blocked','failed'].includes(e.status)).length, c:'#f48b8b' },
+    { l:'In progress', v:calls.filter(e=>['queued','ringing','in-progress'].includes(e.status)).length, c:'#a99cf6' },
+  ];
+  const ct = cs.reduce((a,s)=>a+s.v,0);
+  $('#side').innerHTML =
+    `<div class="panel card"><h3>Lead pipeline</h3>${donut(pipe, L.length, 'Total')}${legend(pipe)}</div>` +
+    `<div class="panel card"><h3>Lead sources</h3>${donut(srcs, top?Math.round(top.v/L.length*100)+' %':'0', top?esc(top.l):'No leads')}${legend(srcs)}</div>` +
+    `<div class="panel card"><h3>AI call results</h3>${donut(cs, ct?Math.round(cs[0].v/ct*100)+' %':'0', 'Connected')}${legend(cs)}</div>`;
+}
+
+// ---------- render: lead drawer ----------
+function stepperHtml(l){
+  let idx = FLOW.indexOf(l.stage);
+  if (l.stage==='Tenant') idx = FLOW.length-1;
+  if (idx === -1) { // Lost / Not reachable: show progress before it
+    const hist = l.events.filter(e=>e.type==='stage').map(e=>FLOW.indexOf(e.from)).filter(i=>i>-1);
+    idx = hist.length ? Math.max(...hist) : 0;
+  }
+  const n = FLOW.length, pct = i => 4 + i*(92/(n-1));
+  const steps = FLOW.map((s,i) => `<div class="step ${i%2?'bot':'top'} ${i<idx?'done':i===idx&&FLOW.includes(l.stage)?'cur':i===idx?'done':''}" style="left:${pct(i)}%"><span class="lb">${esc(s)}</span><span class="dot"></span></div>`).join('');
+  return `<div class="stepper"><div class="ln"></div><div class="ln done" style="left:${pct(0)}%;width:${pct(idx)-pct(0)}%"></div>${steps}</div>`;
+}
+function evHtml(e){
+  const by = {automation:'Automation',staff:'Staff',system:'System','ai-voice-agent':'AI voice agent',lead:'Lead'}[e.by] || e.by || '';
+  const tag = e.mode==='simulated'?'<span class="tag sim">Simulated</span>':e.mode==='live'?'<span class="tag live">Live</span>':e.mode==='sample'?'<span class="tag">Sample</span>':'';
+  const m = t => `<div class="m"><b>${t}</b> · ${clock(e.at)} · ${esc(by)} ${tag}</div>`;
+  if (e.type==='created') return `<div class="ev">${m('Lead created')}<div>${esc(e.text)}</div></div>`;
+  if (e.type==='stage') return `<div class="ev stg">${m('Stage changed')}<div><span class="st ${stageCls(e.from)}">${esc(e.from)}</span> → <span class="st ${stageCls(e.to)}">${esc(e.to)}</span> <span class="faint small">${esc(e.reason||'')}</span></div></div>`;
+  if (e.type==='note') return `<div class="ev">${m('Note')}<div>${esc(e.text)}</div></div>`;
+  if (e.type==='whatsapp' && e.direction==='in') return `<div class="ev wa">${m('WhatsApp reply')}<div class="bub in">${esc(e.text)}</div></div>`;
+  if (e.type==='whatsapp') {
+    const st = {sending:'Sending…',sent:'✓ Sent',delivered:'✓✓ Delivered',read:'✓✓ Read',failed:'Failed'}[e.status]||e.status;
+    return `<div class="ev wa">${m('WhatsApp')}${e.template?`<div class="faint small" style="margin-bottom:4px">Template: <b>${esc(e.template)}</b></div>`:''}${e.image?`<img src="${esc(e.image)}" alt="" style="max-width:200px;border-radius:12px;display:block;margin-bottom:4px">`:''}<div class="bub">${esc(e.text)}</div><div class="tick">${st}</div>${e.error?`<div class="err">${esc(e.error)}</div>`:''}</div>`;
+  }
+  if (e.type==='call') {
+    if (e.status==='blocked'||e.status==='failed') return `<div class="ev call">${m('AI call')}<div class="cc"><div class="h">${e.status==='blocked'?'Not dialled':'Call failed'}</div><div class="err">${esc(e.note||e.error||'')}</div></div></div>`;
+    const steps = ['queued','ringing','in-progress','completed'], ix = steps.indexOf(e.status), live = ix>-1 && ix<3;
+    return `<div class="ev call">${m('AI voice call')}<div class="cc">
+      <div class="h"><span>${live?`<span class="calling"><span class="pulse"></span>${({queued:'Queued',ringing:'Ringing…','in-progress':'In progress'})[e.status]}</span>`:e.status==='no-answer'?'No answer':'Completed'}</span><span class="faint num small">${fmtDur(e.duration)}</span></div>
+      ${live?`<div class="steps">${steps.map((s,i)=>`<span class="${i<=ix?'on':''}">${s==='in-progress'?'talking':s}</span>`).join('')}</div>`:''}
+      ${e.summary?`<div style="margin-top:6px"><b>Summary:</b> ${esc(e.summary)}</div>`:''}
+      ${e.note?`<div class="faint small" style="margin-top:4px">${esc(e.note)}</div>`:''}
+      ${e.recordingUrl?`<audio controls preload="none" src="${esc(e.recordingUrl)}"></audio>`:(e.status==='completed'&&e.mode!=='live'?'<div class="faint small" style="margin-top:6px">Recording is saved here on live calls.</div>':'')}
+      ${e.transcript?`<details><summary>Transcript</summary><pre class="tx">${esc(e.transcript)}</pre></details>`:''}
+    </div></div>`;
+  }
+  return '';
+}
+function renderDrawer(){
+  const l = leads.find(x=>x.id===selId); if (!l) return closeDrawer();
+  const calling = !!activeCall(l);
+  const keep = $('#compose') && $('#drawer').dataset.lead===l.id ? { open:$('#compose').classList.contains('on'), text:$('#waText').value, focus:document.activeElement?.id==='waText', menu:$('#nmenu').classList.contains('on'), scroll:$('.dbody').scrollTop } : null;
+  $('#drawer').dataset.lead = l.id;
+  const consent = l.consent ? `<div class="consent">✓ ${esc(l.consent.text)} <span style="opacity:.7">(${new Date(l.consent.at).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'})})</span></div>`
+    : l.waOptIn ? `<div class="consent warn">Messaged us on WhatsApp first, so replies are OK. Ask before an AI call.</div>`
+    : `<div class="consent bad">No consent recorded. No calls or WhatsApp.</div>`;
+  $('#drawer').innerHTML = `
+    <div class="dtop"><button class="circ" id="dBack" aria-label="Close">${I('back',16,2)}</button><h2>Lead screening</h2><button class="sq" id="dKebab" aria-label="Actions">${I('more',16,2.6)}</button></div>
+    <div class="dbody">
+      ${stepperHtml(l)}
+      ${l.stage==='Lost'?`<div class="flag lost">Lost · ${esc((l.events.slice().reverse().find(e=>e.type==='stage'&&e.to==='Lost')||{}).reason||'')}</div>`:''}
+      ${l.stage==='Not reachable'?`<div class="flag nr">Not reachable · ${esc(l.nextAction||'retry scheduled')}</div>`:''}
+      <div class="prof">
+        <div class="ph">${esc(initials(l.name))}</div>
+        <div style="min-width:0">
+          <div class="n">${esc(l.name)}</div>
+          <div class="l num">${I('phone',12,2)} ${esc(l.phone)}</div>
+          <div class="l">${I('tag',12,2)} ${esc((l.sources||[l.source]).join(', '))}${l.campaign?' · '+esc(l.campaign):''}</div>
+        </div>
+        <div class="bt">
+          <button class="sqb wa" id="dWa" title="WhatsApp">${I('chat',16,2)}</button>
+          <button class="sqb call" id="dCall" title="AI call now" ${calling?'disabled':''}>${I('phone',15,2)}</button>
+        </div>
+      </div>
+      <div class="sec">Desired property <span class="faint">${I('info',15)}</span></div>
+      <div class="box">
+        <div class="brand"><i>${'<svg width="12" height="12" viewBox="0 0 32 32"><path d="M8 23V12.5l8-5 8 5V23h-5.5v-6h-5v6z" fill="#fff"/></svg>'}</i>${esc(cfg.brand)} · ${esc(l.property||'Area not chosen')}</div>
+        <div class="trio"><div><b>${esc(l.roomPref||'—')}</b><span>Room</span></div><div><b class="num">${l.budget?money(l.budget):'—'}</b><span>Budget / mo</span></div><div><b>${esc(l.moveIn||'—')}</b><span>Move-in</span></div></div>
+      </div>
+      <div class="sec">About the lead <span class="faint">${I('info',15)}</span></div>
+      <div class="box">
+        <div class="kv"><span>Stay is for</span><b>${esc(l.stayFor||'—')}</b></div>
+        <div class="kv"><span>College / workplace</span><b>${esc(l.college||'—')}</b></div>
+        <div class="kv"><span>Created</span><b>${new Date(l.createdAt).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'})}</b></div>
+        <div class="kv"><span>Next step</span><b>${esc(l.nextAction||'—')}</b></div>
+        ${consent}
+      </div>
+      <div class="sec">Activity</div>
+      <div class="tl">${l.events.slice().reverse().map(evHtml).join('')}</div>
+    </div>
+    <div class="dfoot">
+      <div class="compose" id="compose"><textarea id="waText" placeholder="Type a WhatsApp message, or leave empty to resend the welcome"></textarea><button class="btn green" id="waSend">${I('send',15,2)}Send</button></div>
+      <div class="menu" id="nmenu">
+        <button data-m="wa">${WAI(16)} Send WhatsApp message</button>
+        <button data-m="call" ${calling?'disabled':''}>${I('phone',16)} AI call now</button>
+        <button data-m="note">${I('note',16)} Add a note</button>
+        <hr><div style="padding:4px 10px" class="faint small">Move to stage</div>
+        <div style="padding:0 6px"><select id="mStage">${cfg.stages.map(s=>`<option ${s===l.stage?'selected':''}>${esc(s)}</option>`).join('')}</select></div>
+      </div>
+      <button class="nextbtn" id="nextBtn">Next Actions</button>
+    </div>`;
+  if (keep) { if (keep.open) $('#compose').classList.add('on'); $('#waText').value = keep.text; if (keep.focus) $('#waText').focus(); if (keep.menu) $('#nmenu').classList.add('on'); $('.dbody').scrollTop = keep.scroll; }
+  const openCompose = () => { $('#nmenu').classList.remove('on'); $('#compose').classList.toggle('on'); $('#waText').focus(); };
+  $('#dBack').onclick = closeDrawer;
+  $('#dKebab').onclick = $('#nextBtn').onclick = e => { e.stopPropagation(); $('#nmenu').classList.toggle('on'); };
+  $('#dWa').onclick = openCompose;
+  $('#dCall').onclick = () => callLead(l.id);
+  $('#waSend').onclick = async () => { const text=$('#waText').value.trim(); try { await api(`/api/leads/${l.id}/whatsapp`,{method:'POST',body:{text}}); $('#waText').value=''; $('#compose').classList.remove('on'); toast('Sending WhatsApp…'); } catch(e){ toast(e.message); } };
+  $('#nmenu').onclick = async e => {
+    e.stopPropagation();
+    const b = e.target.closest('[data-m]'); if (!b) return;
+    if (b.dataset.m==='wa') return openCompose();
+    $('#nmenu').classList.remove('on');
+    if (b.dataset.m==='call') return callLead(l.id);
+    if (b.dataset.m==='note') { const note = prompt('Note for '+first(l.name)); if (note) api(`/api/leads/${l.id}`,{method:'PATCH',body:{note}}).catch(err=>toast(err.message)); }
+  };
+  $('#mStage').onchange = e => api(`/api/leads/${l.id}`,{method:'PATCH',body:{stage:e.target.value}}).then(()=>$('#nmenu').classList.remove('on')).catch(err=>toast(err.message));
+}
+function openDrawer(id){ document.body.classList.add('dopen'); selId=id; renderDrawer(); $('#drawer').classList.add('on'); $('#scrim').classList.add('on'); renderGroups(); }
+function closeDrawer(){ document.body.classList.remove('dopen'); selId=null; $('#drawer').classList.remove('on'); $('#scrim').classList.remove('on'); renderGroups(); }
+async function callLead(id){ try { await api(`/api/leads/${id}/call`,{method:'POST'}); } catch(e){ toast(e.message); } }
+function renderAll(){ renderKpis(); renderGroups(); renderSide(); if (selId) renderDrawer(); }
+
+// ---------- events ----------
+$('#groups').addEventListener('click', e => {
+  const gh = e.target.closest('.gh');
+  if (gh) { const k = gh.parentElement.dataset.g; shut.has(k)?shut.delete(k):shut.add(k); gh.parentElement.classList.toggle('shut'); return; }
+  const row = e.target.closest('.tr.lead'); if (!row) return;
+  const act = e.target.closest('[data-act]')?.dataset.act;
+  if (act==='call') return callLead(row.dataset.id);
+  if (act==='wa') return api(`/api/leads/${row.dataset.id}/whatsapp`,{method:'POST',body:{}}).then(()=>toast('Sending WhatsApp…')).catch(err=>toast(err.message));
+  openDrawer(row.dataset.id);
+});
+$('#tabs').onclick = e => { const b=e.target.closest('button'); if(!b) return; range=b.dataset.r; [...$('#tabs').children].forEach(x=>x.classList.toggle('on',x===b)); renderAll(); };
+$('#q').oninput = renderGroups; $('#propFilter').onchange = renderGroups; $('#srcFilter').onchange = renderGroups;
+$('#scrim').onclick = closeDrawer;
+document.addEventListener('click', () => { $('#morePop').classList.remove('on'); $('#mPop').classList.remove('on'); $('#nmenu')?.classList.remove('on'); });
+document.addEventListener('keydown', e => { if (e.key==='Escape') { closeDrawer(); $('#modal').classList.remove('on'); } });
+const openAdd = () => { $('#modal').classList.add('on'); $('#addForm').name.focus(); };
+$('#addBtn').onclick = openAdd; $('#fab').onclick = openAdd;
+$('#cancelAdd').onclick = () => $('#modal').classList.remove('on');
+$('#modal').onclick = e => { if (e.target.id==='modal') $('#modal').classList.remove('on'); };
+$('#addForm').onsubmit = async e => {
+  e.preventDefault();
+  const body = Object.fromEntries(new FormData(e.target)); body.consent = !!e.target.consent.checked;
+  try { const r = await api('/api/leads',{method:'POST',body}); $('#modal').classList.remove('on'); e.target.reset(); if (r.merged) toast('Same phone number already exists — merged into that lead'); }
+  catch(err){ toast(err.message); }
+};
+$('#moreBtn').onclick = e => { e.stopPropagation(); $('#morePop').classList.toggle('on'); };
+const doReset = async () => { if (!confirm('Reset to the 4 sample leads? Leads added in this demo will be removed.')) return; await api('/api/reset',{method:'POST'}); };
+$('#resetBtn').onclick = doReset; $('#navReset').onclick = doReset; $('#mReset').onclick = doReset;
+$('#mMenu').onclick = e => { e.stopPropagation(); $('#mPop').classList.toggle('on'); };
+$('#mSearch').onclick = () => { $('#leads').scrollIntoView({behavior:'smooth'}); setTimeout(()=>$('#q').focus(),300); };
+$('#mBell').onclick = () => { unseen = 0; $('#mBadge').hidden = true; if (leads[0]) openDrawer(leads[0].id); };
+
+// ---------- boot + live updates ----------
+async function load(){
+  cfg = await api('/api/config');
+  document.title = cfg.brand + ' · Lead CRM';
+  const g = greeting();
+  $('#greet').innerHTML = cfg.ownerName ? `${g}, <em>${esc(cfg.ownerName)}</em> 👋` : `${g} 👋`;
+  $('#mBrand').textContent = cfg.brand; $('#mGreet').textContent = cfg.ownerName ? `${g}, ${cfg.ownerName}` : `${g} · ${cfg.properties.length} properties`;
+  $('#propFilter').innerHTML = '<option value="">All properties</option>' + cfg.properties.map(p=>`<option>${esc(p)}</option>`).join('');
+  $('#addProp').innerHTML = cfg.properties.map(p=>`<option>${esc(p)}</option>`).join('');
+  renderModes();
+  if (cfg.whatsapp === 'openwa') {
+    api('/api/whatsapp').then(w => {
+      if (w.status === 'ready') return;
+      const warn = `<a href="/whatsapp" class="pill" style="text-decoration:none;color:#a8690f"><i></i>WhatsApp: not linked — connect</a>`;
+      $('#modes').innerHTML = warn + $('#modes').innerHTML.replace(/<a href="\/whatsapp"[\s\S]*?<\/a>/, '');
+      $('#mModes').innerHTML = $('#modes').innerHTML;
+    }).catch(() => {});
+  }
+  leads = (await api('/api/leads')).leads;
+  const srcs = [...new Set(leads.flatMap(l=>l.sources||[l.source]).concat(['Meta Ads','Google Ads','Website','99acres','Walk-in','WhatsApp']))];
+  $('#srcFilter').innerHTML = '<option value="">All sources</option>' + srcs.map(s=>`<option>${esc(s)}</option>`).join('');
+  renderAll();
+}
+function connect(){
+  const es = new EventSource('/api/events');
+  es.addEventListener('lead', ev => {
+    const { lead, note } = JSON.parse(ev.data);
+    const i = leads.findIndex(l=>l.id===lead.id);
+    if (i===-1) { leads.unshift(lead); flashIds.add(lead.id); unseen++; $('#mBadge').hidden = false; } else leads[i] = lead;
+    renderAll(); if (note) toast(note);
+  });
+  es.addEventListener('reset', async () => { leads = (await api('/api/leads')).leads; closeDrawer(); renderAll(); toast('Reset to sample leads'); });
+}
+load().then(connect).catch(e => { $('#groups').innerHTML = `<div class="panel empty">Can't reach the server: ${esc(e.message)}</div>`; });
+setInterval(renderGroups, 30000);
+</script>
+</body>
+</html>
