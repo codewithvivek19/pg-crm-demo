@@ -55,6 +55,7 @@ const WA_MODE =
 const WA_LIVE = WA_MODE !== 'simulated';
 // Dashboard password (recommended whenever the CRM is on the internet). The enquiry form stays public.
 const DASH_PASS = env('DASHBOARD_PASSWORD');
+// "Reset to sample leads" deletes every lead. Allowed by default only when nothing is live.
 
 const VOICE = {
   provider: env('VOICE_PROVIDER', '').toLowerCase(), // vapi | bolna
@@ -68,6 +69,7 @@ const VOICE = {
 const VOICE_LIVE =
   (VOICE.provider === 'vapi' && VOICE.vapiKey && VOICE.vapiAssistantId && VOICE.vapiPhoneNumberId) ||
   (VOICE.provider === 'bolna' && VOICE.bolnaKey && VOICE.bolnaAgentId);
+const ALLOW_RESET = env('ALLOW_RESET', !WA_LIVE && !VOICE_LIVE ? 'true' : 'false') === 'true';
 
 // API base URLs (override only for testing)
 const WA_BASE = env('WHATSAPP_API_BASE', 'https://graph.facebook.com');
@@ -125,24 +127,41 @@ function updateEvent(lead, evId, patch) {
   lead.updatedAt = nowIso();
   return e;
 }
+// Automation (WhatsApp, AI calls, system) may only move a lead forward. Staff can move it anywhere.
+const STAGE_RANK = { New: 0, Contacted: 1, 'Not reachable': 1, Qualified: 2, 'Visit scheduled': 3, Visited: 4, Booked: 5, Tenant: 6, Lost: -1 };
+function automationMayMove(from, to) {
+  if (from === 'Booked' || from === 'Tenant') return false;     // never undo a booking automatically
+  if (from === 'Lost') return false;                            // reopening a lost lead is a person's call
+  if (to === 'Lost') return true;                               // a clear "not interested" closes any open lead
+  if (to === 'Not reachable') return STAGE_RANK[from] <= 1;     // a missed call doesn't undo a booked visit
+  return STAGE_RANK[to] > STAGE_RANK[from];
+}
+// Returns true if the stage changed
 function setStage(lead, stage, by = 'system', reason = '') {
-  if (!STAGES.includes(stage) || lead.stage === stage) return;
+  if (!STAGES.includes(stage) || lead.stage === stage) return false;
+  if (by !== 'staff' && !automationMayMove(lead.stage, stage)) {
+    addEvent(lead, { type: 'note', by, text: `Kept stage "${lead.stage}" (automation wanted "${stage}": ${reason || 'no reason'}).` });
+    return false;
+  }
   addEvent(lead, { type: 'stage', from: lead.stage, to: stage, by, reason });
   lead.stage = stage;
+  return true;
 }
 const firstName = n => String(n || '').trim().split(/\s+/)[0] || 'there';
 
+// Never quote a price here: the lead's budget is what they want to pay, not what we charge.
 function ackText(lead) {
-  if (lead.source === 'WhatsApp' && !lead.property) {
-    return `Hi${lead.nameUnknown ? '' : ' ' + firstName(lead.name)}! Thanks for messaging ${BRAND}. ` +
+  if (!lead.property) {
+    const verb = lead.source === 'WhatsApp' ? 'messaging' : 'your enquiry with';
+    return `Hi${lead.nameUnknown ? '' : ' ' + firstName(lead.name)}! Thanks for ${verb} ${BRAND}. ` +
       `We have PGs at ${PROPERTIES.slice(0, -1).join(', ')} and ${PROPERTIES.slice(-1)}. ` +
       `Which area, room type (single / twin / triple) and budget are you looking for? Our team will help you right away.`;
   }
   return `Hi ${firstName(lead.name)}! Thanks for your enquiry about our ${lead.property} PG. ` +
-    `Our team will reach out shortly. ${lead.roomPref ? lead.roomPref + ' rooms' : 'Rooms'} ` +
-    `${lead.budget ? 'around ₹' + Number(lead.budget).toLocaleString('en-IN') + '/month' : 'available'} — ` +
-    `meals, Wi-Fi and housekeeping included. Reply here with any question.`;
+    `Our team will reach out shortly with ${lead.roomPref ? lead.roomPref.toLowerCase() + ' ' : ''}room options and current prices. ` +
+    `Meals, Wi-Fi and housekeeping are included. Reply here with any question.`;
 }
+const propertyLabel = lead => lead.property ? `our ${lead.property} PG` : 'our PG';
 
 // ---------- live updates (server-sent events) ----------
 const clients = new Set();
@@ -151,12 +170,17 @@ function broadcast(type, payload) {
   for (const res of clients) res.write(msg);
 }
 function changed(lead, note) {
+  if (findLead(lead.id) !== lead) return;   // lead was removed (e.g. by a reset) while a timer still held it
   saveDb();
   broadcast('lead', { lead, note: note || null });
 }
 
 // ---------- WhatsApp ----------
-async function sendWhatsApp(lead, { text, by = 'automation' } = {}) {
+async function sendWhatsApp(lead, { text, by = 'automation', force = false } = {}) {
+  if (lead.optedOut && !force) {
+    addEvent(lead, { type: 'whatsapp', direction: 'out', by, status: 'blocked', text: text || '(welcome message)', note: 'Lead opted out. Not sent.' });
+    return changed(lead, `WhatsApp not sent: ${firstName(lead.name)} opted out`);
+  }
   const isAck = !text;
   const body = text || ackText(lead);
   const ev = addEvent(lead, {
@@ -291,6 +315,33 @@ function handleOpenWAWebhook(payload) {
   if (d.from && !String(d.from).endsWith('@c.us')) lead.waChatId = d.from;
   addEvent(lead, { type: 'whatsapp', direction: 'in', by: 'lead', text: String(text).slice(0, 2000), status: 'received', mode: 'live' });
   changed(lead, `WhatsApp from ${firstName(lead.name)}: ${String(text).slice(0, 40)}`);
+  handleOptKeywords(lead, String(d.body || ''));
+}
+
+// ---------- opt-out ----------
+const STOP_RE = /^\s*(stop|stop all|unsubscribe|opt ?out|cancel|end|quit|band karo|band kar do|mat bhejo|message mat karo|call mat karo)\s*[.!]*\s*$/i;
+const START_RE = /^\s*(start|unstop|resume|subscribe)\s*[.!]*\s*$/i;
+function optOut(lead, via, text = '') {
+  if (lead.optedOut) return false;
+  lead.optedOut = { at: nowIso(), via, text: text.slice(0, 100) };
+  lead.waOptIn = false;
+  if (lead.consent) lead.consent.revokedAt = lead.optedOut.at;
+  lead.nextAction = 'None — opted out of WhatsApp and calls';
+  addEvent(lead, { type: 'note', by: 'lead', text: `Opted out via ${via}${text ? ` ("${text.slice(0, 40)}")` : ''}. All automation stopped.` });
+  return true;
+}
+function handleOptKeywords(lead, body) {
+  if (STOP_RE.test(body) && optOut(lead, 'WhatsApp reply', body.trim())) {
+    changed(lead, `${firstName(lead.name)} opted out`);
+    sendWhatsApp(lead, { by: 'automation', force: true,
+      text: `You won't get any more messages or calls from ${BRAND}. Reply START if you change your mind.` });
+  } else if (START_RE.test(body) && lead.optedOut) {
+    // Re-enables WhatsApp only. Calls need fresh consent (the enquiry form).
+    lead.optedOut = null; lead.waOptIn = true;
+    lead.nextAction = 'Reply on WhatsApp, ask before calling';
+    addEvent(lead, { type: 'note', by: 'lead', text: 'Opted back in to WhatsApp (START). Calls still need fresh consent.' });
+    changed(lead, `${firstName(lead.name)} opted back in to WhatsApp`);
+  }
 }
 
 async function registerOpenWAWebhook() {
@@ -320,6 +371,10 @@ async function placeCall(lead, { by = 'automation' } = {}) {
     changed(lead, 'Call not placed: outside calling hours');
     return ev;
   }
+  if (lead.optedOut || lead.consent?.revokedAt) {
+    addEvent(lead, { type: 'call', by, status: 'blocked', note: 'Lead opted out. Not dialled.' });
+    return changed(lead, 'Call not placed: lead opted out');
+  }
   if (!lead.consent) {
     addEvent(lead, { type: 'call', by, status: 'blocked', note: 'No calling consent on record. Not dialled.' });
     return changed(lead, 'Call not placed: no consent');
@@ -334,7 +389,7 @@ async function placeCall(lead, { by = 'automation' } = {}) {
 
   try {
     const vars = {
-      name: firstName(lead.name), full_name: lead.name, property: lead.property,
+      name: firstName(lead.name), full_name: lead.name, property: lead.property || 'not chosen yet',
       budget: String(lead.budget || ''), room_preference: lead.roomPref || '',
       move_in: lead.moveIn || '', stay_for: lead.stayFor || '', college: lead.college || '', brand: BRAND,
     };
@@ -395,6 +450,7 @@ async function pollCall(leadId, evId, callId, tries = 0) {
           transcript: j.artifact?.transcript || j.transcript || '',
           summary: j.analysis?.summary || j.summary || '',
           recordingUrl: j.artifact?.recordingUrl || j.recordingUrl || null,
+          extracted: j.analysis?.structuredData || null,
         };
       }
     } else {
@@ -420,34 +476,91 @@ async function pollCall(leadId, evId, callId, tries = 0) {
 }
 const noAnswer = reason => /no-answer|did-not-answer|busy|voicemail|failed-to-connect/i.test(reason || '');
 
+// ---------- call outcome ----------
+// The outcome comes from the agent's summary and extracted fields only, never the transcript:
+// the transcript contains the AI's own lines ("site visit ke liye aana chahenge?"), which matched every call.
+const REFUSAL_RE = new RegExp([
+  'not interested', 'no longer (looking|interested)', 'already (found|booked|taken|got|has)', 'not looking',
+  "do ?n[o']?t (call|contact|want)", 'stop calling', '(declined|refused) (to talk|the call|further|any)', 'not (want|need) (a |the )?(pg|room)',
+  'nahi?n? chahiye', 'nahi?n? chaiye', 'zaru?o?rat nahi?n?', 'interest(ed)? nahi?n?', 'mat (karo|kijiye|kariye|karna)', 'call mat',
+].join('|'), 'i');
+const VISIT_NO_RE = /\b(no|not|didn'?t|did not|won'?t|will not|without|declined|refused)\b(\s+\w+){0,4}\s+visit/i;
+const VISIT_YES_RE = /\b(agreed|agrees|confirmed|booked|scheduled|fixed|planned|will (come|visit)|wants to visit|coming)\b(\s+\w+){0,4}\s+visit|\bvisit\s+(is |was |has been )?(booked|scheduled|confirmed|fixed|planned)/i;
+const CALLBACK_RE = /call ?back|callback|busy|call (me |him |her |them )?later|baad mein/i;
+const EMPTY_RE = /^(|null|none|n\/?a|no|false|not (booked|scheduled|mentioned|discussed)|-|unknown)$/i;
+
+// Bolna nests extracted fields ({ General: { "Visit booked": "yes" } }); flatten to [key, value] pairs
+function flatPairs(obj, prefix = '') {
+  if (!obj || typeof obj !== 'object') return [];
+  return Object.entries(obj).flatMap(([k, v]) =>
+    v && typeof v === 'object' && !Array.isArray(v) ? flatPairs(v, `${prefix}${k} `) : [[`${prefix}${k}`, String(v ?? '').trim()]]);
+}
+
+function readCallOutcome(ev) {
+  const pairs = flatPairs(ev.extracted);
+  const field = re => pairs.find(([k, v]) => re.test(k) && v)?.[1] || '';
+  const bookedRaw = field(/visit.*(book|schedul|agree|confirm)|^(\w+ )?(site )?visit$/i);
+  const visitBooked = /^(yes|y|true|haan|ha|booked|scheduled|confirmed)\b/i.test(bookedRaw) ? true
+    : /^(no|n|false|nahi|not)\b/i.test(bookedRaw) ? false : null;
+  const timeRaw = field(/visit.*(time|date|day|slot|when)|(time|date|day|slot).*visit/i);
+  const visitAt = EMPTY_RE.test(timeRaw) ? '' : timeRaw.slice(0, 80);
+  // values only: a key such as "Not interested" must not read as a refusal
+  const text = [ev.summary || '', ...pairs.map(([, v]) => v)].join('\n');
+  const property = PROPERTIES.find(p => p.toLowerCase() === field(/property|area|location/i).toLowerCase()) || '';
+
+  if (ev.status === 'no-answer') return { kind: 'no-answer' };
+  if (ev.status !== 'completed') return { kind: 'failed' };
+  if (!text.trim()) return { kind: 'unknown' };
+  // An explicit "visit booked: yes" from the agent's extraction beats any wording in the summary
+  if (visitBooked === true) return { kind: 'visit', visitAt, property };
+  if (REFUSAL_RE.test(text)) return { kind: 'refused' };
+  if (visitBooked !== false && VISIT_YES_RE.test(text) && !VISIT_NO_RE.test(text)) return { kind: 'visit', visitAt, property };
+  if (CALLBACK_RE.test(text)) return { kind: 'callback', property };
+  return { kind: 'qualified', property };
+}
+
 function applyCallOutcome(lead, evId) {
   const ev = lead.events.find(e => e.id === evId);
   if (!ev) return;
-  const s = (ev.summary + ' ' + ev.transcript).toLowerCase();
-  if (ev.status === 'no-answer') {
-    setStage(lead, 'Not reachable', 'ai-voice-agent', 'Call not answered — retry scheduled');
-    lead.nextAction = 'Retry AI call in 2 hours';
-  } else if (/not interested|no longer looking|already (found|booked)/.test(s)) {
-    setStage(lead, 'Lost', 'ai-voice-agent', 'Said not interested on call');
-    lead.nextAction = 'None — stop follow-ups';
-  } else if (/visit|site visit|come (and )?see|dekhne/.test(s)) {
-    setStage(lead, 'Visit scheduled', 'ai-voice-agent', 'Agreed to a site visit on call');
-    lead.nextAction = 'Send visit confirmation on WhatsApp';
-    // Meta's API allows only templates outside the 24-hour window, so the free-text
-    // confirmation goes out automatically with OpenWA or in demo mode
-    if (WA_MODE !== 'meta' && lead.waOptIn) {
-      const n = firstName(lead.name);
-      const text = ev.mode === 'simulated'
-        ? `Hi ${n}, your visit to ${lead.property} is confirmed for Saturday, 11:00 AM. We'll share the location pin here. See you then!`
-        : `Hi ${n}, thanks for speaking with us! Your site visit to our ${lead.property} PG is noted. We'll share the location pin here. Reply to change the time.`;
-      lead.nextAction = 'Visit confirmed on WhatsApp';
-      setTimeout(() => sendWhatsApp(lead, { text, by: 'automation' }), 1200);
+  const out = readCallOutcome(ev);
+  ev.outcome = out.kind;
+  if (out.property && !lead.property) lead.property = out.property;   // the lead picked an area on the call
+  const by = 'ai-voice-agent';
+  const n = firstName(lead.name);
+
+  if (['Booked', 'Tenant', 'Lost'].includes(lead.stage)) {
+    // Closed leads keep their stage and next step; the call result is on the timeline for staff to act on
+    addEvent(lead, { type: 'note', by, text: `Call result "${out.kind}" not applied: lead is ${lead.stage}.` });
+  } else if (out.kind === 'no-answer') {
+    if (setStage(lead, 'Not reachable', by, 'Call not answered')) lead.nextAction = 'Call again later (no automatic retry yet)';
+  } else if (out.kind === 'failed') {
+    lead.nextAction = `AI call ${ev.status || 'failed'}: call manually or retry`;
+  } else if (out.kind === 'unknown') {
+    lead.nextAction = 'Listen to the call: no summary came back';
+  } else if (out.kind === 'refused') {
+    if (setStage(lead, 'Lost', by, 'Said not interested on call')) lead.nextAction = 'None — stop follow-ups';
+  } else if (out.kind === 'visit') {
+    if (setStage(lead, 'Visit scheduled', by, out.visitAt ? `Visit booked on call: ${out.visitAt}` : 'Agreed to a site visit on call')) {
+      lead.visitAt = out.visitAt || null;
+      if (!out.visitAt) {
+        // Never invent a time: a confirmation with the wrong day is worse than none
+        lead.nextAction = 'Call to fix the visit day and time';
+      } else if (WA_MODE === 'meta' || !lead.waOptIn || lead.optedOut) {
+        // Meta allows only templates outside the 24-hour window, so staff confirm by hand there
+        lead.nextAction = `Confirm visit (${out.visitAt}) with the lead`;
+      } else {
+        lead.nextAction = `Visit ${out.visitAt} · confirmed on WhatsApp`;
+        const text = `Hi ${n}, your visit to ${propertyLabel(lead)} is confirmed for ${out.visitAt}. We'll share the location pin here. Reply here to change the time.`;
+        setTimeout(() => sendWhatsApp(lead, { text, by: 'automation' }), 1200);
+      }
     }
-  } else if (ev.status === 'completed') {
-    setStage(lead, 'Qualified', 'ai-voice-agent', 'Qualified on call');
-    lead.nextAction = 'Manager to follow up';
+  } else if (out.kind === 'callback') {
+    setStage(lead, 'Contacted', by, 'Asked for a call back');
+    lead.nextAction = 'Lead asked for a call back';
+  } else {
+    if (setStage(lead, 'Qualified', by, 'Qualified on call')) lead.nextAction = 'Manager to follow up';
   }
-  changed(lead, `Call with ${firstName(lead.name)} ended — ${lead.stage}`);
+  changed(lead, `Call with ${n} ended — ${lead.stage}`);
 }
 
 // Demo mode: a believable Hinglish call, about 12 seconds end to end
@@ -456,22 +569,26 @@ async function simulateCall(lead, evId) {
   await sleep(3000); updateEvent(lead, evId, { status: 'in-progress' }); changed(lead, `${firstName(lead.name)} picked up`);
   await sleep(7000);
   const n = firstName(lead.name);
-  const budget = lead.budget ? `₹${Number(lead.budget).toLocaleString('en-IN')}` : 'aapke budget';
+  const budget = lead.budget ? `₹${Number(lead.budget).toLocaleString('en-IN')}` : '';
+  const where = lead.property || PROPERTIES[0];
   const transcript = [
-    `AI: Namaste ${n}! Main ${BRAND} se bol rahi hoon. Ye call quality ke liye record ho rahi hai. Aapne abhi ${lead.property} PG ke baare mein enquiry ki thi — kya 2 minute baat kar sakte hain?`,
+    `AI: Namaste ${n}! Main ${BRAND} se bol rahi hoon. Ye call quality ke liye record ho rahi hai. Aapne abhi ${lead.property ? lead.property + ' PG' : 'hamare PG'} ke baare mein enquiry ki thi — kya 2 minute baat kar sakte hain?`,
     `${n}: Haan, boliye.`,
+    ...(lead.property ? [] : [`AI: Aapko kaunsa area pasand hai? Humare PG ${PROPERTIES.slice(0, 3).join(', ')} aur aas-paas hain.`, `${n}: ${where} theek rahega.`]),
     `AI: Thank you! PG aapke liye hai ya kisi aur ke liye?`,
     `${n}: ${lead.stayFor === 'Parent' ? 'Meri beti ke liye, woh first year mein hai.' : 'Mere liye, main ' + (lead.college || 'DU') + ' mein hoon.'}`,
-    `AI: Bahut badhiya. ${lead.roomPref || 'Twin sharing'} room ${budget} ke around available hai, khana aur Wi-Fi included. Move-in kab tak karna hai?`,
+    `AI: Bahut badhiya. ${lead.roomPref || 'Twin sharing'} rooms available hain, khana aur Wi-Fi included. ${budget ? 'Aapka budget ' + budget + ' note kar liya; exact rent manager confirm karenge.' : 'Exact rent manager confirm karenge.'} Move-in kab tak karna hai?`,
     `${n}: ${lead.moveIn ? lead.moveIn + ' tak' : 'Agle mahine tak'}.`,
     `AI: Perfect. Kya aap ek site visit ke liye aana chahenge? Saturday 11 baje ya Sunday 4 baje?`,
     `${n}: Saturday 11 baje theek hai.`,
     `AI: Done! Saturday 11 AM ki visit book kar di hai. WhatsApp pe location aur confirmation bhej rahi hoon. Thank you ${n}!`,
   ].join('\n');
-  const summary = `${n} is looking for a ${lead.roomPref || 'twin sharing'} room at ${lead.property}` +
-    `${lead.budget ? ' around ' + budget + '/month' : ''}, move-in ${lead.moveIn || 'next month'}` +
+  const summary = `${n} is looking for a ${(lead.roomPref || 'twin sharing').toLowerCase()} room at ${where}` +
+    `${budget ? ', budget around ' + budget + '/month' : ''}, move-in ${lead.moveIn || 'next month'}` +
     `${lead.stayFor ? ' (for: ' + lead.stayFor.toLowerCase() + ')' : ''}. Agreed to a site visit on Saturday at 11 AM.`;
-  updateEvent(lead, evId, { status: 'completed', duration: 74, transcript, summary, recordingUrl: null });
+  // Same shape a real voice agent's extraction returns, so the outcome logic is identical in demo and live
+  const extracted = { visit_booked: 'yes', visit_time: 'Saturday, 11:00 AM', property: where };
+  updateEvent(lead, evId, { status: 'completed', duration: 74, transcript, summary, extracted, recordingUrl: null });
   applyCallOutcome(lead, evId);
 }
 
@@ -479,12 +596,19 @@ async function simulateCall(lead, evId) {
 function createLead(input) {
   const phone = normalizePhone(input.phone);
   if (!input.name || !phone) throw Object.assign(new Error('Name and a valid phone number are required'), { status: 400 });
-  const property = PROPERTIES.includes(input.property) ? input.property : (input.source === 'WhatsApp' ? '' : PROPERTIES[0]);
+  // Unknown or missing property stays empty: guessing one would message the lead about a PG they never asked for
+  const property = PROPERTIES.includes(input.property) ? input.property : '';
   const source = input.source || 'Website';
 
   const existing = db.leads.find(l => l.phone === phone);
   if (existing) {
     existing.sources = Array.from(new Set([...(existing.sources || [existing.source]), source]));
+    if (input.consent && (existing.optedOut || !existing.consent || existing.consent.revokedAt)) {
+      // Ticking the consent box on a new enquiry is fresh consent, even after an earlier opt-out
+      existing.optedOut = null; existing.waOptIn = true;
+      existing.consent = { at: nowIso(), text: 'Agreed to be contacted by WhatsApp and phone, including AI calls that are recorded.' };
+      addEvent(existing, { type: 'note', by: 'lead', text: `Gave fresh consent on a new enquiry via ${source}.` });
+    }
     addEvent(existing, { type: 'note', by: 'system', text: `Enquired again via ${source} — merged into existing lead (same phone number).` });
     changed(existing, `Duplicate merged: ${existing.name}`);
     return { lead: existing, merged: true };
@@ -529,7 +653,7 @@ function seedLeads() {
       stage: 'Visit scheduled', nextAction: 'Visit Sat 11:00 AM', ago: 42,
       events: [
         ev(42, { type: 'created', by: 'system', text: 'Lead captured from Meta Ads · Winter Intake · Girls PG' }),
-        ev(42, { type: 'whatsapp', direction: 'out', by: 'automation', status: 'read', mode: 'sample', text: 'Hi Riya! Thanks for your enquiry about our Kamla Nagar PG. Our team will reach out shortly. Twin sharing rooms around ₹14,000/month — meals, Wi-Fi and housekeeping included.' }),
+        ev(42, { type: 'whatsapp', direction: 'out', by: 'automation', status: 'read', mode: 'sample', text: 'Hi Riya! Thanks for your enquiry about our Kamla Nagar PG. Our team will reach out shortly with twin sharing room options and current prices. Meals, Wi-Fi and housekeeping are included.' }),
         ev(41, { type: 'stage', from: 'New', to: 'Contacted', by: 'automation', reason: 'WhatsApp acknowledgement sent' }),
         ev(37, { type: 'call', by: 'automation', status: 'completed', mode: 'sample', duration: 96,
           summary: 'Riya is a first-year student at Hindu College looking for a twin sharing room near Kamla Nagar around ₹14,000, move-in 1 Jan. Asked about curfew and food. Agreed to a site visit on Saturday at 11 AM.',
@@ -660,7 +784,7 @@ const server = http.createServer(async (req, res) => {
         brand: BRAND, ownerName: OWNER_NAME, whatsappNumber: WA_NUMBER, properties: PROPERTIES, stages: STAGES, lanUrl: lanUrl(),
         whatsapp: WA_MODE, voice: VOICE_LIVE ? VOICE.provider : 'simulated',
         autoCallDelaySec: AUTO_CALL_DELAY_SEC, callHours: `${CALL_HOURS_START}:00–${CALL_HOURS_END}:00 IST`,
-        withinCallHours: withinCallHours(),
+        withinCallHours: withinCallHours(), allowReset: ALLOW_RESET,
       });
     }
     if (p === '/api/leads' && req.method === 'GET') return json(res, 200, { leads: db.leads });
@@ -668,9 +792,14 @@ const server = http.createServer(async (req, res) => {
       const body = await readBody(req);
       body.consent = body.consent === true || body.consent === 'on' || body.consent === 'true';
       const out = createLead(body);
-      return json(res, out.merged ? 200 : 201, out);
+      // The public form must never learn anything about existing leads (not even that one exists).
+      // Only a logged-in dashboard (or the dashboard itself when no password is set) hears about merges.
+      const staffView = ok && (DASH_PASS || body.staff === true);
+      if (!staffView) return json(res, 201, { ok: true });
+      return json(res, out.merged ? 200 : 201, { ok: true, merged: out.merged, id: out.lead.id });
     }
     if (p === '/api/reset' && req.method === 'POST') {
+      if (!ALLOW_RESET) return json(res, 403, { error: 'Reset is turned off because WhatsApp or AI calls are live. Set ALLOW_RESET=true in .env to allow it.' });
       db = { leads: seedLeads() }; saveDb(); broadcast('reset', {});
       return json(res, 200, { ok: true });
     }

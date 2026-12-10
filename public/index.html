@@ -590,8 +590,8 @@ function evHtml(e){
   if (e.type==='note') return `<div class="ev">${m('Note')}<div>${esc(e.text)}</div></div>`;
   if (e.type==='whatsapp' && e.direction==='in') return `<div class="ev wa">${m('WhatsApp reply')}<div class="bub in">${esc(e.text)}</div></div>`;
   if (e.type==='whatsapp') {
-    const st = {sending:'Sending…',sent:'✓ Sent',delivered:'✓✓ Delivered',read:'✓✓ Read',failed:'Failed'}[e.status]||e.status;
-    return `<div class="ev wa">${m('WhatsApp')}${e.template?`<div class="faint small" style="margin-bottom:4px">Template: <b>${esc(e.template)}</b></div>`:''}${e.image?`<img src="${esc(e.image)}" alt="" style="max-width:200px;border-radius:12px;display:block;margin-bottom:4px">`:''}<div class="bub">${esc(e.text)}</div><div class="tick">${st}</div>${e.error?`<div class="err">${esc(e.error)}</div>`:''}</div>`;
+    const st = {sending:'Sending…',sent:'✓ Sent',delivered:'✓✓ Delivered',read:'✓✓ Read',failed:'Failed',blocked:'Not sent'}[e.status]||e.status;
+    return `<div class="ev wa">${m('WhatsApp')}${e.template?`<div class="faint small" style="margin-bottom:4px">Template: <b>${esc(e.template)}</b></div>`:''}${e.image?`<img src="${esc(e.image)}" alt="" style="max-width:200px;border-radius:12px;display:block;margin-bottom:4px">`:''}<div class="bub">${esc(e.text)}</div><div class="tick">${st}</div>${e.error||e.note?`<div class="err">${esc(e.error||e.note)}</div>`:''}</div>`;
   }
   if (e.type==='call') {
     if (e.status==='blocked'||e.status==='failed') return `<div class="ev call">${m('AI call')}<div class="cc"><div class="h">${e.status==='blocked'?'Not dialled':'Call failed'}</div><div class="err">${esc(e.note||e.error||'')}</div></div></div>`;
@@ -612,8 +612,9 @@ function renderDrawer(){
   const calling = !!activeCall(l);
   const keep = $('#compose') && $('#drawer').dataset.lead===l.id ? { open:$('#compose').classList.contains('on'), text:$('#waText').value, focus:document.activeElement?.id==='waText', menu:$('#nmenu').classList.contains('on'), scroll:$('.dbody').scrollTop } : null;
   $('#drawer').dataset.lead = l.id;
-  const consent = l.consent ? `<div class="consent">✓ ${esc(l.consent.text)} <span style="opacity:.7">(${new Date(l.consent.at).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'})})</span></div>`
-    : l.waOptIn ? `<div class="consent warn">Messaged us on WhatsApp first, so replies are OK. Ask before an AI call.</div>`
+  const consent = l.optedOut ? `<div class="consent bad">Opted out ${new Date(l.optedOut.at).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'})} (${esc(l.optedOut.via)}). No WhatsApp or calls.</div>`
+    : l.consent && !l.consent.revokedAt ? `<div class="consent">✓ ${esc(l.consent.text)} <span style="opacity:.7">(${new Date(l.consent.at).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'})})</span></div>`
+    : l.waOptIn ? `<div class="consent warn">${l.consent?.revokedAt?'Opted back in to WhatsApp. Call consent was withdrawn.':'Messaged us on WhatsApp first, so replies are OK. Ask before an AI call.'}</div>`
     : `<div class="consent bad">No consent recorded. No calls or WhatsApp.</div>`;
   $('#drawer').innerHTML = `
     <div class="dtop"><button class="circ" id="dBack" aria-label="Close">${I('back',16,2)}</button><h2>Lead screening</h2><button class="sq" id="dKebab" aria-label="Actions">${I('more',16,2.6)}</button></div>
@@ -703,7 +704,7 @@ $('#cancelAdd').onclick = () => $('#modal').classList.remove('on');
 $('#modal').onclick = e => { if (e.target.id==='modal') $('#modal').classList.remove('on'); };
 $('#addForm').onsubmit = async e => {
   e.preventDefault();
-  const body = Object.fromEntries(new FormData(e.target)); body.consent = !!e.target.consent.checked;
+  const body = Object.fromEntries(new FormData(e.target)); body.consent = !!e.target.consent.checked; body.staff = true;
   try { const r = await api('/api/leads',{method:'POST',body}); $('#modal').classList.remove('on'); e.target.reset(); if (r.merged) toast('Same phone number already exists — merged into that lead'); }
   catch(err){ toast(err.message); }
 };
@@ -722,8 +723,9 @@ async function load(){
   $('#greet').innerHTML = cfg.ownerName ? `${g}, <em>${esc(cfg.ownerName)}</em> 👋` : `${g} 👋`;
   $('#mBrand').textContent = cfg.brand; $('#mGreet').textContent = cfg.ownerName ? `${g}, ${cfg.ownerName}` : `${g} · ${cfg.properties.length} properties`;
   $('#propFilter').innerHTML = '<option value="">All properties</option>' + cfg.properties.map(p=>`<option>${esc(p)}</option>`).join('');
-  $('#addProp').innerHTML = cfg.properties.map(p=>`<option>${esc(p)}</option>`).join('');
+  $('#addProp').innerHTML = '<option value="">Not chosen yet</option>' + cfg.properties.map(p=>`<option>${esc(p)}</option>`).join('');
   renderModes();
+  if (!cfg.allowReset) ['#resetBtn','#navReset','#mReset'].forEach(s => $(s).remove());
   if (cfg.whatsapp === 'openwa') {
     api('/api/whatsapp').then(w => {
       if (w.status === 'ready') return;

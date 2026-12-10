@@ -88,11 +88,11 @@ fetch('/api/config').then(r=>r.json()).then(cfg => {
   }
   document.title = 'Enquire · ' + cfg.brand;
   const sel = document.getElementById('prop');
-  sel.innerHTML = cfg.properties.map(p => `<option ${p===qs.get('property')?'selected':''}>${p}</option>`).join('');
+  sel.innerHTML = '<option value="">Not sure yet</option>' + cfg.properties.map(p => `<option ${p===qs.get('property')?'selected':''}>${p}</option>`).join('');
   if (source === 'Walk-in') {
     const w = document.getElementById('walkin');
     w.style.display = 'block';
-    w.textContent = `Welcome to our ${qs.get('property') || cfg.properties[0]} PG — fill this in at the desk.`;
+    w.textContent = `Welcome to our ${qs.get('property') ? qs.get('property') + ' ' : ''}PG — fill this in at the desk.`;
     document.getElementById('title').textContent = 'Welcome! Quick check-in';
   }
 });

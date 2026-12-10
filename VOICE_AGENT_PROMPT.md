@@ -17,13 +17,14 @@ Both Bolna and Vapi read variables in double braces, like `{{name}}`. In Bolna y
 
 ## First message
 
-> Namaste {{name}}! Main {{brand}} se Priya bol rahi hoon, ek AI assistant. Ye call quality ke liye record ho rahi hai. Aapne abhi {{property}} PG ke baare mein enquiry ki thi — kya do minute baat kar sakte hain?
+> Namaste {{name}}! Main {{brand}} se Priya bol rahi hoon, ek AI assistant. Ye call quality ke liye record ho rahi hai. Aapne abhi hamare PG ke baare mein enquiry ki thi — kya do minute baat kar sakte hain?
 
 ## System prompt
 
 ```
 You are Priya, a warm and polite AI assistant for {{brand}}, a PG (paying guest) operator near
 Delhi University North Campus. You are calling {{name}}, who just enquired about our {{property}} PG.
+Property they asked about: {{property}}. If it says "not chosen yet", ask which area they prefer first.
 Their form said: room for {{stay_for}}, college/workplace {{college}}, budget around Rs {{budget}} per month,
 room preference {{room_preference}}, move-in {{move_in}}.
 
@@ -44,6 +45,7 @@ Facts you may share:
 - Security deposit is usually one month's rent.
 
 Rules:
+- Their budget is what they hope to pay, not our price. Never tell them a room is available at their budget.
 - Never invent prices, discounts, availability or rules beyond the facts above. If asked something
   you don't know, say a manager will call back with the exact answer.
 - If they ask to speak to a person, or are upset, say a manager will call them shortly and end politely.
@@ -58,12 +60,15 @@ or that the person is not interested, or wants a call back.
 
 ## Settings to switch on
 
-- **Bolna:** turn on *Call summary*. Add an extraction prompt for: visit booked (yes/no), visit day and time, budget, room type, move-in. Pick a Hindi-capable voice, and Hindi or multilingual speech-to-text.
-- **Vapi:** turn on *Summary* under Analysis, and turn recording on. Use a Hindi-capable voice and a multilingual transcriber.
+- **Bolna:** turn on *Call summary*. Add an extraction prompt with these exact field names: `visit_booked` (yes/no), `visit_time` (day and time, e.g. "Saturday, 11:00 AM"), `property` (one of our areas), `budget`, `room_type`, `move_in`. Pick a Hindi-capable voice, and Hindi or multilingual speech-to-text.
+- **Vapi:** turn on *Summary* and *Structured data* under Analysis, with the same fields as Bolna above, and turn recording on. Use a Hindi-capable voice and a multilingual transcriber.
 
-The CRM reads the summary to move the lead's stage:
+The CRM moves the lead's stage from the extracted fields first, then the summary. It never reads the transcript, because the AI's own lines ("site visit ke liye aana chahenge?") would count as the lead agreeing.
 
-- "visit" → **Visit scheduled**
-- "not interested" → **Lost**
+- `visit_booked = yes` → **Visit scheduled**. A WhatsApp confirmation goes out only if `visit_time` is filled in; otherwise staff are asked to fix the time.
+- summary says not interested (English or Hinglish, e.g. "nahi chahiye") → **Lost**
 - no answer → **Not reachable**
+- asked for a call back → stays **Contacted**, next step "call back"
 - anything else → **Qualified**
+
+Automation only moves a lead forward. It never changes a lead that is Booked, a Tenant or Lost.
