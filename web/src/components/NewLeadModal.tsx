@@ -24,7 +24,7 @@ export default function NewLeadModal({ open, onClose }: { open: boolean; onClose
 
   const fillSample = () => {
     const s = SAMPLES[Math.floor(Math.random() * SAMPLES.length)];
-    form.setFieldsValue({ ...s, phone: '98' + String(Math.floor(10_000_000 + Math.random() * 89_999_999)), stayFor: 'Student', moveIn: 'Next month', consent: true });
+    form.setFieldsValue({ ...s, stayFor: 'Student', moveIn: 'Next month', consent: true }); // phone stays yours: real number, real WhatsApp
   };
 
   const submit = (v: Values) => start(async () => {
@@ -61,7 +61,7 @@ export default function NewLeadModal({ open, onClose }: { open: boolean; onClose
           <Checkbox>Lead agreed to be contacted on WhatsApp and by phone (consent is recorded with time and notice version)</Checkbox>
         </Form.Item>
         <div className="flex items-center justify-between gap-2">
-          <Button icon={<ExperimentOutlined />} onClick={fillSample}>Fill sample lead</Button>
+          <Button icon={<ExperimentOutlined />} onClick={fillSample}>Fill sample details</Button>
           <div className="flex gap-2">
             <Button onClick={onClose}>Cancel</Button>
             <Button type="primary" htmlType="submit" loading={pending}>Create lead</Button>

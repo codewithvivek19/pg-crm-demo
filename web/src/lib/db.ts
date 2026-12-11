@@ -16,7 +16,7 @@ export const DEFAULT_SETTINGS: AutomationSettings = {
 };
 
 type Db = {
-  v: 5;
+  v: 6;
   leads: Lead[];
   messages: Message[];
   calls: Call[];
@@ -27,12 +27,13 @@ type Db = {
 
 const g = globalThis as unknown as { __pgcrm?: Db };
 export function db(): Db {
-  if (!g.__pgcrm || g.__pgcrm.v !== 5) {
+  if (!g.__pgcrm || g.__pgcrm.v !== 6) {
     const now = Date.now();
-    const leads = seedLeads(now);
+    // Starts with no leads: every lead is a real enquiry. SAMPLE_LEADS=on brings back the 64 sample leads.
+    const leads = process.env.SAMPLE_LEADS === 'on' ? seedLeads(now) : [];
     const hist = seedHistory(leads, now);
     seedCases(leads, hist.messages, now);
-    g.__pgcrm = { v: 5, leads, ...hist, jobs: [], settings: { ...DEFAULT_SETTINGS } };
+    g.__pgcrm = { v: 6, leads, ...hist, jobs: [], settings: { ...DEFAULT_SETTINGS } };
   }
   return g.__pgcrm;
 }
